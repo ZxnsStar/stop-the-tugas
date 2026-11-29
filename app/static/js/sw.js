@@ -1,37 +1,107 @@
+/* Service Worker (sw.js) untuk Web Push dengan validasi URL tujuan internal */
+
+const DEFAULT_TARGET_PATH = "/pengingat";
+const ALLOWED_PATH_PREFIXES = ["/pengingat", "/reminder", "/kalender", "/calendar", "/materi", "/materials"];
+
+function sanitizeInternalPath(rawUrl) {
+  if (typeof rawUrl !== "string") {
+    return DEFAULT_TARGET_PATH;
+  }
+
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return DEFAULT_TARGET_PATH;
+  }
+
+  try {
+    const parsed = new URL(trimmed, self.location.origin);
+
+    // Tolak origin eksternal maupun skema non-http(s) seperti javascript: atau data:
+    if (parsed.origin !== self.location.origin) {
+      return DEFAULT_TARGET_PATH;
+    }
+
+    const normalizedPath = parsed.pathname || "/";
+    const isAllowed = ALLOWED_PATH_PREFIXES.some(
+      (prefix) => normalizedPath === prefix || normalizedPath.startsWith(prefix + "/")
+    );
+
+    if (!isAllowed) {
+      return DEFAULT_TARGET_PATH;
+    }
+
+    return normalizedPath + parsed.search + parsed.hash;
+  } catch (_) {
+    return DEFAULT_TARGET_PATH;
+  }
+}
+
 self.addEventListener("push", (event) => {
   const fallback = {
     title: "Stop The Tugas",
     body: "Ada pengingat tugas atau jadwal kuliah.",
+    url: DEFAULT_TARGET_PATH,
+    tag: "stop-the-tugas-reminder",
   };
 
-  let payload = fallback;
+  let payload = { ...fallback };
   if (event.data) {
     try {
-      payload = event.data.json();
-    } catch (error) {
-      payload = { ...fallback, body: event.data.text() };
+      const parsed = event.data.json();
+      payload = {
+        title: typeof parsed.title === "string" && parsed.title.trim() ? parsed.title : fallback.title,
+        body: typeof parsed.body === "string" && parsed.body.trim() ? parsed.body : fallback.body,
+        url: sanitizeInternalPath(parsed.url),
+        tag: typeof parsed.tag === "string" && parsed.tag.trim() ? parsed.tag : fallback.tag,
+      };
+    } catch (_) {
+      const txt = event.data.text();
+      if (txt && txt.trim()) {
+        payload.body = txt;
+      }
     }
   }
 
   event.waitUntil(
-    self.registration.showNotification(payload.title || fallback.title, {
-      body: payload.body || fallback.body,
-      data: payload.url || "/pengingat",
-    }),
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      tag: payload.tag,
+      renotify: true,
+      data: {
+        url: sanitizeInternalPath(payload.url),
+      },
+    })
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+
+  const rawData = event.notification.data;
+  const rawUrl = typeof rawData === "string" ? rawData : rawData && rawData.url;
+  const safeTargetUrl = sanitizeInternalPath(rawUrl);
+
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-      const url = event.notification.data || "/pengingat";
-      for (const client of clients) {
-        if ("focus" in client) {
-          return client.navigate(url).then((matched) => matched.focus());
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(async (clientList) => {
+        for (const client of clientList) {
+          if ("focus" in client) {
+            await client.focus();
+            if ("navigate" in client) {
+              try {
+                await client.navigate(safeTargetUrl);
+              } catch (_) {
+                // Abaikan jika browser membatasi navigate pada tab aktif
+              }
+            }
+            return client;
+          }
         }
-      }
-      return self.clients.openWindow(url);
-    }),
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(safeTargetUrl);
+        }
+        return null;
+      })
   );
 });

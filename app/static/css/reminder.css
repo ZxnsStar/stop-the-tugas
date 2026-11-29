@@ -1,62 +1,405 @@
-:root{--navy:#1E3A8A;--bg:#F8FAFF;--line:#D5DDF0;--line2:#B8C4E0;--mut:#4B5B85;--ink:#0F1B3D;--soft:#DCE4F7;--warnbg:#FFEDD5;--warn:#7C2D12}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:Montserrat,system-ui,sans-serif;line-height:1.45}
-button{font:inherit;color:inherit}
-[hidden]{display:none!important}
-:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
-.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 40px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:17px;color:var(--navy);letter-spacing:-.01em}
-.nav{display:flex;gap:6px}
-.nv{padding:9px 18px;border-radius:999px;font-size:14px;font-weight:600;color:#3B4A73;text-decoration:none}
-.nv:hover{background:var(--soft)}
-.nv.on{background:var(--navy);color:var(--bg)}
-main{max-width:1000px;margin:0 auto;padding:28px 24px 64px;display:flex;flex-direction:column;gap:18px}
-.eb{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin-bottom:4px}
-h1{margin:0;font-weight:800;font-size:30px;letter-spacing:-.02em;color:var(--navy)}
-h2{margin:0;font-size:17px;font-weight:700}
-.t{font-size:12px;color:var(--mut)}
-.sub{font-size:14px;color:var(--mut);margin-top:6px}
-.c{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:18px}
-.b{font-weight:600;font-size:13px;border-radius:8px;padding:9px 14px;border:1px solid var(--line2);background:var(--bg);cursor:pointer}
-.b:hover{background:var(--soft)}
-.b:disabled{cursor:wait;opacity:.6}
-.b.sm{padding:5px 10px}
-.b.pr{background:var(--navy);color:var(--bg);border-color:var(--navy)}
-.b.pr:hover{background:#17306F}
-.b.pr svg{fill:currentColor}
-.bi{display:inline-flex;align-items:center;gap:8px}
-.cols{display:flex;gap:18px;align-items:flex-start}
-.cols>.c{flex:1;min-width:0}
-.head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
-.rw{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
-.rw .grow{flex:1;min-width:0}
-.rw b{font-size:14px;font-weight:600}
-.empty{font-size:14px;color:var(--mut);margin-top:8px}
-.badge{font-size:12px;font-weight:700;border-radius:6px;padding:4px 8px;background:#E3E9F8;color:var(--mut);white-space:nowrap}
-.badge.warn{background:var(--warnbg);color:var(--warn)}
-.badge.kul{background:var(--soft);color:var(--navy)}
-#toasts{position:fixed;top:76px;right:20px;width:min(320px,calc(100vw - 40px));display:flex;flex-direction:column;gap:10px;z-index:30}
-.toast{background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--navy);border-radius:10px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.15);font-size:14px}
-.toast.error{border-left-color:#B42318}
-.bellbox{display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:300px}
-.bellbox .t{text-align:right}
-@media (max-width:720px){
-.top{padding:10px 16px}.nv{padding:8px 12px}
-main{padding:20px 16px 48px}
-h1{font-size:26px}
-.cols,.head{flex-direction:column;align-items:stretch}
-.bellbox{align-items:flex-start;max-width:none}.bellbox .t{text-align:left}
-.rw{flex-wrap:wrap}
+/* ==========================================================================
+   1. Variabel Tema & Reset Dasar
+   ========================================================================== */
+:root {
+  --navy: #1E3A8A;
+  --navy-hover: #17306F;
+  --bg: #F8FAFF;
+  --line: #D5DDF0;
+  --line2: #B8C4E0;
+  --mut: #4B5B85;
+  --ink: #0F1B3D;
+  --soft: #DCE4F7;
+  --badge-bg: #E3E9F8;
+  --warnbg: #FFEDD5;
+  --warn: #7C2D12;
+  --err: #B42318;
 }
-@media (prefers-reduced-motion:no-preference){.nv,.b{transition:background .15s}}
 
-/* ---- tambahan sesuai notulensi ---- */
-.info{background:var(--soft);border-radius:12px;padding:14px 18px;font-size:14px;color:var(--navy)}
-.info b{display:block}
-.steps{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0;padding:0;list-style:none}
-.step{font-size:11px;font-weight:600;border:1px solid var(--line2);border-radius:999px;padding:3px 9px;color:var(--mut)}
-.step.sent{background:var(--soft);border-color:var(--soft);color:var(--navy)}
-.step.now{background:var(--warnbg);border-color:var(--warnbg);color:var(--warn)}
-.step.skip{border-style:dashed;text-decoration:line-through}
-h3{margin:16px 0 8px;font-size:13px;font-weight:700;color:var(--mut)}
-.empty{border:1px dashed var(--line2);border-radius:8px;padding:14px;text-align:center}
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Montserrat', system-ui, -apple-system, sans-serif;
+  line-height: 1.45;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   2. Topbar & Navigasi Utama
+   ========================================================================== */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  padding: 12px 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 800;
+  font-size: 17px;
+  color: var(--navy);
+  letter-spacing: -0.01em;
+}
+
+.nav {
+  display: flex;
+  gap: 6px;
+}
+
+.nv {
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #3B4A73;
+  text-decoration: none;
+}
+
+.nv:hover {
+  background: var(--soft);
+}
+
+.nv.on {
+  background: var(--navy);
+  color: var(--bg);
+}
+
+/* ==========================================================================
+   3. Layout Konten & Tipografi Halaman
+   ========================================================================== */
+main {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.eb {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mut);
+  margin-bottom: 4px;
+}
+
+h1 {
+  margin: 0;
+  font-weight: 800;
+  font-size: 30px;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+}
+
+h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+h3 {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mut);
+}
+
+.t {
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.sub {
+  font-size: 14px;
+  color: var(--mut);
+  margin-top: 6px;
+}
+
+/* ==========================================================================
+   4. Tombol & Kotak Kontrol Notifikasi (Lonceng)
+   ========================================================================== */
+.b {
+  font-weight: 600;
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 9px 14px;
+  border: 1px solid var(--line2);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.b:hover {
+  background: var(--soft);
+}
+
+.b:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.b.sm {
+  padding: 5px 10px;
+}
+
+.b.pr {
+  background: var(--navy);
+  color: var(--bg);
+  border-color: var(--navy);
+}
+
+.b.pr:hover {
+  background: var(--navy-hover);
+}
+
+.b.pr svg {
+  fill: currentColor;
+}
+
+.bi {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bellbox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 300px;
+}
+
+.bellbox .t {
+  text-align: right;
+}
+
+/* ==========================================================================
+   5. Banner Ringkasan, Kartu Kolom, & Daftar Agenda
+   ========================================================================== */
+.info {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 14px 18px;
+  font-size: 14px;
+  color: var(--navy);
+}
+
+.info b {
+  display: block;
+}
+
+.cols {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+.cols > .c {
+  flex: 1;
+  min-width: 0;
+}
+
+.c {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.rw {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.rw .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.rw b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.empty {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--mut);
+  border: 1px dashed var(--line2);
+  border-radius: 8px;
+  padding: 14px;
+  text-align: center;
+}
+
+/* ==========================================================================
+   6. Badge Status & Indikator Tahapan Pengingat (H-7 / H-3 / H-1)
+   ========================================================================== */
+.badge {
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: var(--badge-bg);
+  color: var(--mut);
+  white-space: nowrap;
+}
+
+.badge.warn {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+
+.badge.kul {
+  background: var(--soft);
+  color: var(--navy);
+}
+
+.steps {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  padding: 3px 9px;
+  color: var(--mut);
+}
+
+.step.sent {
+  background: var(--soft);
+  border-color: var(--soft);
+  color: var(--navy);
+}
+
+.step.now {
+  background: var(--warnbg);
+  border-color: var(--warnbg);
+  color: var(--warn);
+}
+
+.step.skip {
+  border-style: dashed;
+  text-decoration: line-through;
+}
+
+/* ==========================================================================
+   7. Notifikasi Toast
+   ========================================================================== */
+#toasts {
+  position: fixed;
+  top: 76px;
+  right: 20px;
+  width: min(320px, calc(100vw - 40px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 30;
+}
+
+.toast {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--navy);
+  border-radius: 10px;
+  padding: 12px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  font-size: 14px;
+}
+
+.toast.error {
+  border-left-color: var(--err);
+}
+
+/* ==========================================================================
+   8. Responsif & Preferensi Gerak
+   ========================================================================== */
+@media (max-width: 720px) {
+  .top {
+    padding: 10px 16px;
+  }
+
+  .nv {
+    padding: 8px 12px;
+  }
+
+  main {
+    padding: 20px 16px 48px;
+  }
+
+  h1 {
+    font-size: 26px;
+  }
+
+  .cols,
+  .head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .bellbox {
+    align-items: flex-start;
+    max-width: none;
+  }
+
+  .bellbox .t {
+    text-align: left;
+  }
+
+  .rw {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nv,
+  .b {
+    transition: background 0.15s;
+  }
+}
