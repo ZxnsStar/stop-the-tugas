@@ -248,7 +248,7 @@ async def enable_notifications() -> None:
         show_toast("VAPID public key tidak tersedia.", True)
         return
 
-    await window.navigator.serviceWorker.register("/static/sw.js")
+    await window.navigator.serviceWorker.register("/static/js/sw.js")
     registration = await window.navigator.serviceWorker.ready
 
     padding = "=" * ((4 - len(public_key) % 4) % 4)
