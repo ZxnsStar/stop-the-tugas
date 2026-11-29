@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from flask import Flask
+from flask import Flask, render_template
 
 WIB = ZoneInfo("Asia/Jakarta")
 MAX_PDF_SIZE_BYTES = 10485760  # 10 MB
@@ -41,12 +41,9 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     if test_config is not None:
         app.config.update(test_config)
 
-    # from app.routes.calendar import calendar_bp
-    # from app.routes.materials import materials_bp
-    # from app.routes.reminder import reminder_bp
-
-    # app.register_blueprint(reminder_bp)
-    # app.register_blueprint(calendar_bp)
-    # app.register_blueprint(materials_bp)
+    @app.get("/pengingat")
+    def reminder_page():
+        """Merender halaman frontend Pengingat."""
+        return render_template("reminder.html")
 
     return app

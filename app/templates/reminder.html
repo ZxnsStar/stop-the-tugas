@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengingat - Stop The Tugas</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%234A90E2'/%3E%3Cpolygon points='79.6,62.2 62.2,79.6 37.8,79.6 20.4,62.2 20.4,37.8 37.8,20.4 62.2,20.4 79.6,37.8' fill='%23F8FAFF'/%3E%3Cpath d='M34 52L46 64L67 38' stroke='%234A90E2' stroke-width='9' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/reminder.css') }}">
+<link rel="stylesheet" href="https://pyscript.net/releases/2024.1.1/core.css">
+<script type="module" src="https://pyscript.net/releases/2024.1.1/core.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg width="44" height="44" viewBox="0 0 100 100" role="img" aria-label="Logo Stop The Tugas"><defs><linearGradient id="lgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B7D3DC"/><stop offset="1" stop-color="#4A90E2"/></linearGradient><linearGradient id="lgB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7DB4D8"/><stop offset="1" stop-color="#4A90E2"/></linearGradient></defs><circle cx="50" cy="50" r="48" fill="url(#lgA)"/><polygon points="79.6,62.2 62.2,79.6 37.8,79.6 20.4,62.2 20.4,37.8 37.8,20.4 62.2,20.4 79.6,37.8" fill="#F8FAFF" stroke="#F8FAFF" stroke-width="4" stroke-linejoin="round"/><path d="M34 52 L46 64 L67 38" stroke="url(#lgB)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+    <span>Stop The Tugas</span>
+  </div>
+  <nav class="nav" aria-label="Navigasi utama">
+    <a class="nv on" href="/pengingat" aria-current="page">Pengingat</a>
+    <a class="nv" href="/kalender">Kalender</a>
+    <a class="nv" href="#">Materi</a>
+  </nav>
+</header>
+
+<main>
+  <div class="head">
+    <div>
+      <div class="eb">Hari ini</div>
+      <h1>Pengingat</h1>
+      <div class="sub"><span id="today">Minggu, 29 November 2026</span> · waktu WIB</div>
+    </div>
+    <div class="bellbox">
+      <!-- Aktif: tambah class "pr", aria-pressed="true", label "Notifikasi aktif" -->
+      <button id="bell" class="b bi" type="button" aria-pressed="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span id="bell-label">Aktifkan notifikasi</span>
+      </button>
+      <div id="bell-help" class="t">Klik lonceng untuk menerima notifikasi pengingat.</div>
+    </div>
+  </div>
+
+  <div id="summary" class="info">
+    <b>Ringkasan kuliah besok dikirim pukul 19.00 WIB</b>
+    Memuat ringkasan kuliah besok...
+  </div>
+
+  <div class="cols">
+    <section class="c">
+      <h2>Tugas</h2>
+      <div class="t">Diingatkan H-7, H-3, dan H-1 sebelum deadline</div>
+      <div id="tasks" aria-busy="true">Memuat pengingat tugas...</div>
+    </section>
+
+    <section class="c">
+      <h2>Jadwal kuliah</h2>
+      <div class="t">Diingatkan H-1 pukul 19.00 dan 30 menit sebelum mulai</div>
+      <div id="classes" aria-busy="true">Memuat jadwal kuliah...</div>
+    </section>
+  </div>
+</main>
+
+<!-- Pesan singkat: isi dengan <div class="toast">...</div> -->
+<div id="toasts" aria-live="polite"></div>
+
+<!-- ===== Contoh potongan untuk diisi script (tidak tampil di halaman) ===== -->
+<template id="tpl-task">
+      <div class="rw">
+        <div class="grow"><b>{nama}</b><div class="t">{matkul} · {tanggal}, {jam} WIB</div>
+          <ul class="steps" aria-label="Jadwal pengingat"><li class="step sent">H-7</li><li class="step now">H-3</li><li class="step ">H-1</li></ul>
+        </div>
+        <span class="badge warn">H-{sisa}</span>
+      </div>
+</template>
+<template id="tpl-class">
+      <div class="rw">
+        <div class="grow"><b>{nama}</b><div class="t">{jam} WIB · {dosen} · {ruang}</div></div>
+        <span class="badge kul">Diingatkan {jam_ingat}</span>
+      </div>
+</template>
+<template id="tpl-empty">
+  <div class="empty">Tidak ada tugas atau jadwal kuliah pada tanggal ini.</div>
+</template>
+
+<script type="py" src="{{ url_for('static', filename='py/reminder.py') }}"></script>
+</body>
+</html>
