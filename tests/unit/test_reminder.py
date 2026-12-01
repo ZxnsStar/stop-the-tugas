@@ -1,6 +1,7 @@
 """Unit test untuk logika frontend halaman Pengingat (`reminder.py`)."""
 
 from datetime import date, timedelta
+import importlib.util
 from pathlib import Path
 import sys
 import unittest
@@ -10,7 +11,24 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import reminder  # noqa: E402
+
+def _load_reminder_module():
+    """Memuat modul reminder dari app/routes/reminder.py atau fallback ke root."""
+    candidate_paths = (
+        PROJECT_ROOT / "app" / "routes" / "reminder.py",
+        PROJECT_ROOT / "reminder.py",
+    )
+    for path in candidate_paths:
+        if path.exists():
+            spec = importlib.util.spec_from_file_location("reminder", path)
+            if spec and spec.loader:
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                return module
+    raise ModuleNotFoundError("Tidak menemukan modul reminder.py di app/routes maupun root.")
+
+
+reminder = _load_reminder_module()
 
 
 class TestReminderContractAndParsing(unittest.TestCase):
@@ -96,7 +114,10 @@ class TestReminderFormattingAndHtml(unittest.TestCase):
         self.assertEqual(reminder.half_hour_before(start), "06.45")
 
     def test_invalid_time_falls_back_cleanly(self) -> None:
-        self.assertEqual(reminder.extract_time_wib({"start_dttm": "2026-12-10T99:99:00+07:00"}), "00.00")
+        self.assertEqual(
+            reminder.extract_time_wib({"start_dttm": "2026-12-10T99:99:00+07:00"}),
+            "00.00",
+        )
         self.assertEqual(reminder.half_hour_before("25.90"), "00.00")
         self.assertEqual(reminder.half_hour_before("00.15"), "23.45")
 
@@ -169,14 +190,19 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
 
         async def fake_fetch(url: str, method: str = "GET", payload: object = None):
             if f"date={today.isoformat()}" in url:
-                return 200, {"data": [{"agenda_id": 1, "agenda_typ": "TUGAS", "title": "Tugas 1"}]}
+                return 200, {
+                    "data": [{"agenda_id": 1, "agenda_typ": "TUGAS", "title": "Tugas 1"}]
+                }
             if f"date={tomorrow.isoformat()}" in url:
-                return 200, {"data": [{"agenda_id": 2, "agenda_typ": "KULIAH", "title": "Kuliah 1"}]}
+                return 200, {
+                    "data": [{"agenda_id": 2, "agenda_typ": "KULIAH", "title": "Kuliah 1"}]
+                }
             return 404, {}
 
-        with patch.object(reminder, "_fetch_json", side_effect=fake_fetch), patch.object(
-            reminder, "render_agendas"
-        ) as mock_render:
+        with (
+            patch.object(reminder, "_fetch_json", side_effect=fake_fetch),
+            patch.object(reminder, "render_agendas") as mock_render,
+        ):
             await reminder.load_agendas()
 
         self.assertEqual(len(reminder.state["today_agendas"]), 1)
@@ -211,9 +237,17 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
             return 400, {}
 
         with (
-            patch.object(reminder, "_request_notification_permission", new=AsyncMock(return_value="granted")),
+            patch.object(
+                reminder,
+                "_request_notification_permission",
+                new=AsyncMock(return_value="granted"),
+            ),
             patch.object(reminder, "_fetch_json", side_effect=fake_fetch),
-            patch.object(reminder, "_register_sw_with_fallback", new=AsyncMock(return_value=DummyReg())),
+            patch.object(
+                reminder,
+                "_register_sw_with_fallback",
+                new=AsyncMock(return_value=DummyReg()),
+            ),
             patch.object(reminder, "_decode_vapid_key", return_value="DECODED_KEY"),
             patch.object(reminder, "_set_notif_storage") as mock_storage,
             patch.object(reminder, "render_bell"),
@@ -229,7 +263,11 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
             (
                 "/api/v1/reminders/subscriptions",
                 "PUT",
-                {"endpoint": "https://push.example/endpoint-1", "p256dh": "PUB_KEY", "auth": "AUTH_KEY"},
+                {
+                    "endpoint": "https://push.example/endpoint-1",
+                    "p256dh": "PUB_KEY",
+                    "auth": "AUTH_KEY",
+                },
             ),
         )
         mock_storage.assert_called_once_with(True)
@@ -242,7 +280,11 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
         reminder.state["notif_on"] = True
 
         with (
-            patch.object(reminder, "_fetch_json", new=AsyncMock(return_value=(200, {"data": {"deleted": True}}))) as mock_fetch,
+            patch.object(
+                reminder,
+                "_fetch_json",
+                new=AsyncMock(return_value=(200, {"data": {"deleted": True}})),
+            ) as mock_fetch,
             patch.object(reminder, "_set_notif_storage") as mock_storage,
             patch.object(reminder, "render_bell"),
             patch.object(reminder, "render_agendas"),
