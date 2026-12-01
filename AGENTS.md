@@ -92,7 +92,7 @@ Database implementation rules:
 - Do not add users or user IDs to core MVP tables.
 - Database DDL changes require explicit approval and corresponding migration/schema documentation.
 
-The PostgreSQL application schema is in `database/physical/schema.sql`; migrations are under `migrations/`. Before adding further DDL or migrations, inspect the current worktree and ask first for schema changes.
+The numbered PostgreSQL migrations under `migrations/` define the application schema; `database/physical/schema.sql` is a consolidated reference. Before adding further DDL or migrations, inspect the current worktree and ask first for schema changes.
 
 ## 6. Calendar and Agenda Behavior
 

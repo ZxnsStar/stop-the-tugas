@@ -1,4 +1,4 @@
-"""Static checks for database/physical/schema.sql (no database needed).
+"""Static checks for the ordered database migrations (no database needed).
 
 They protect the rules from CONTRIBUTING.md / AGENTS.md that live in the DDL:
 no users table, ``TIMESTAMPTZ`` everywhere, ``ON DELETE CASCADE`` reminder
@@ -12,12 +12,18 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-SCHEMA_PATH = (
-    Path(__file__).resolve().parents[2] / "database" / "physical" / "schema.sql"
-)
-RAW = SCHEMA_PATH.read_text(encoding="utf-8")
+MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
+MIGRATION_FILES = sorted(MIGRATIONS_DIR.glob("*.sql"))
+RAW = "\n".join(path.read_text(encoding="utf-8") for path in MIGRATION_FILES)
 
 EXPECTED_TABLES = {"course", "push_subscription", "agenda", "material", "reminder"}
+EXPECTED_MIGRATIONS = [
+    "001_course.sql",
+    "002_push_subscription.sql",
+    "003_agenda.sql",
+    "004_material.sql",
+    "005_reminder.sql",
+]
 NOT_COLUMNS = ("CONSTRAINT", "PRIMARY", "UNIQUE", "FOREIGN", "CHECK")
 
 
@@ -70,6 +76,14 @@ INDEXES = re.findall(
 
 def test_schema_defines_exactly_the_mvp_tables() -> None:
     assert set(TABLES) == EXPECTED_TABLES
+
+
+def test_migrations_are_one_table_each_in_foreign_key_order() -> None:
+    assert [path.name for path in MIGRATION_FILES] == EXPECTED_MIGRATIONS
+    assert [
+        re.findall(r"CREATE TABLE (\w+)", _flat(path.read_text(encoding="utf-8")))[0]
+        for path in MIGRATION_FILES
+    ] == ["course", "push_subscription", "agenda", "material", "reminder"]
 
 
 def test_schema_has_no_user_table_or_user_columns() -> None:

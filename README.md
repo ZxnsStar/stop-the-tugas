@@ -39,7 +39,7 @@
 
 The Flask app factory registers both the legacy `/api/...` routes and the documented `/api/v1` API. Versioned API operations use PostgreSQL models through configured service adapters. Database-dependent endpoints return `503 Service Unavailable` when `DATABASE_URL` is unset; Web Push dispatch returns 503 until a delivery adapter is configured.
 
-Material metadata is stored in Neon; PDF objects are stored in a private S3-compatible bucket and streamed by `/api/v1/materials/{material_id}/file`. The metadata response returns the API path from `file_pth` as `file_url`. Configure PostgreSQL, S3, API/server, and existing Web Push settings using [.env.example](.env.example). See [docs/api.md](docs/api.md) and [migrations/002_material_object_storage.sql](migrations/002_material_object_storage.sql) for the storage contract and schema transition. The migration deletes existing material rows and BYTEA files; back up and review the database first if any existing material data must be retained.
+Material metadata is stored in Neon; PDF objects are stored in a private S3-compatible bucket and streamed by `/api/v1/materials/{material_id}/file`. The metadata response returns the API path from `file_pth` as `file_url`. Configure PostgreSQL, S3, API/server, and existing Web Push settings using [.env.example](.env.example). See [docs/api.md](docs/api.md) for the storage contract.
 
 ---
 
@@ -48,9 +48,34 @@ Material metadata is stored in Neon; PDF objects are stored in a private S3-comp
 Database artifacts created in **Oracle Data Modeler** and adapted for **PostgreSQL (Neon)** are stored in the `database/` directory:
 
 - **ERD & Oracle Data Modeler Project:** `database/erd/stop_the_tugas.dmd`, the `database/erd/stop_the_tugas/` project folder, and exported diagram image(s) (e.g., `database/erd/erd-diagram.png`).
-- **Physical Schema (DDL):** `database/physical/schema.sql` (and optional seed data in `database/physical/seed.sql`).
-- **Material storage migration:** `migrations/002_material_object_storage.sql` replaces `file_data BYTEA` with `file_pth`; old material rows are removed during migration.
+- **Database migrations:** Run the numbered SQL files in `migrations/` in order, once per database. `database/physical/schema.sql` is a consolidated schema reference; the application does not apply it automatically.
+- **Demo seed data:** `database/physical/seed.sql` can optionally be run after the migrations on a development/demo database. Do not run it in production.
 - **Database Notes:** See `database/README.md` for table definitions, `TIMESTAMPTZ` / `WIB` handling, `ON DELETE CASCADE` reminder cleanup, and `claimed_at` cron locking.
+
+### Applying migrations and demo data
+
+With `psql` installed and `DATABASE_URL` set to the target PostgreSQL connection
+string, apply the migrations in numerical order. `ON_ERROR_STOP` makes `psql`
+stop if a migration fails:
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f migrations/001_course.sql \
+  -f migrations/002_push_subscription.sql \
+  -f migrations/003_agenda.sql \
+  -f migrations/004_material.sql \
+  -f migrations/005_reminder.sql
+```
+
+In PowerShell, use `$env:DATABASE_URL` in place of `"$DATABASE_URL"`.
+For development/demo data only, run the seed after all migrations:
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/physical/seed.sql
+```
+
+The seed inserts sample courses, class agendas, and H-30M reminders; it is not
+idempotent and must not be run on production databases.
 
 ---
 
@@ -96,10 +121,10 @@ We coordinate work across **Team B**, **Team C**, **Team D**, **UI/UX**, and **F
   - [`templates/`](app/templates/) — HTML templates & PyScript integration
 - [`database/`](database/)
   - [`erd/`](database/erd/) — Oracle Data Modeler (`.dmd`), project folder, & ERD exports
-  - [`physical/`](database/physical/) — Physical SQL scripts (`schema.sql`, `seed.sql`)
+  - [`physical/`](database/physical/) — Consolidated schema reference and demo seed (`schema.sql`, `seed.sql`)
 - [`design/`](design/) — UI/UX notes, design tokens, & screen references
 - [`docs/`](docs/) — Flowcharts, algorithms, & technical documentation
-- [`migrations/`](migrations/) — Database migration / SQL initialization scripts
+- [`migrations/`](migrations/) — Ordered per-table PostgreSQL migrations
 - [`requirements-dev.txt`](requirements-dev.txt) — Test and lint dependencies, including pinned Ruff
 - [`tests/`](tests/)
   - [`conftest.py`](tests/conftest.py) — Shared `pytest` fixtures (Flask client, PDFs, WIB time helpers)

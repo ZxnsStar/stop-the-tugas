@@ -12,8 +12,9 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-PHYSICAL = Path(__file__).resolve().parents[2] / "database" / "physical"
-SCHEMA = (PHYSICAL / "schema.sql").read_text(encoding="utf-8")
+ROOT = Path(__file__).resolve().parents[2]
+MIGRATIONS = sorted((ROOT / "migrations").glob("*.sql"))
+PHYSICAL = ROOT / "database" / "physical"
 SEED = (PHYSICAL / "seed.sql").read_text(encoding="utf-8")
 
 ROOM_CODE = re.compile(r"^[A-Z]{1,3} ?\d{3}$")  # e.g. "HU 208", "G 301", "G123"
@@ -39,12 +40,16 @@ def _schedule_rows() -> list[tuple[str, str | None, str | None, str | None]]:
 
 
 def test_sql_scripts_start_with_a_comment() -> None:
-    for name, sql in (("schema.sql", SCHEMA), ("seed.sql", SEED)):
+    scripts = [(path.name, path.read_text(encoding="utf-8")) for path in MIGRATIONS]
+    scripts.append(("seed.sql", SEED))
+    for name, sql in scripts:
         assert _first_statement_line(sql).startswith("--"), f"{name} must start with a comment"
 
 
 def test_sql_scripts_have_balanced_parentheses_and_end_with_semicolon() -> None:
-    for name, sql in (("schema.sql", SCHEMA), ("seed.sql", SEED)):
+    scripts = [(path.name, path.read_text(encoding="utf-8")) for path in MIGRATIONS]
+    scripts.append(("seed.sql", SEED))
+    for name, sql in scripts:
         code = "\n".join(line.split("--", 1)[0] for line in sql.splitlines())
         assert code.count("(") == code.count(")"), f"unbalanced parentheses in {name}"
         assert code.strip().endswith(";"), f"{name} must end with ';'"

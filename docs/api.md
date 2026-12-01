@@ -1,8 +1,8 @@
 # Stop The Tugas REST API
 
-Dokumen ini mendefinisikan kontrak API target untuk frontend. Struktur data,
-nama kolom, dan contoh seed diselaraskan dengan `schema.sql` dan `seed.sql` pada
-[constellation-a2/stop-the-tugas#20](https://github.com/constellation-a2/stop-the-tugas/pull/20).
+Dokumen ini mendefinisikan kontrak API target untuk frontend. Struktur data dan
+nama kolom mengikuti migration pada `migrations/`; contoh seed mengikuti
+`database/physical/seed.sql`.
 
 Contoh kalender di bawah menggunakan seed demo untuk Desember 2026. Nilai
 `*_id` dihasilkan database dan dapat berbeda jika schema/seed dijalankan pada
@@ -23,11 +23,8 @@ request/response ke kolom PostgreSQL.
 
 File PDF disimpan pada bucket privat S3-compatible dan di-stream melalui
 endpoint API; Neon hanya menyimpan metadata serta `file_pth`. Response metadata
-menyediakan `file_url` sebagai alias path endpoint tersebut. Migrasi
-`migrations/002_material_object_storage.sql` menghapus row materi lama dan
-`file_data` BYTEA, sehingga materi lama harus diunggah ulang. Cadangkan dan
-tinjau database sebelum menjalankan migrasi. Tidak ada tabel pengguna, login,
-atau foreign key pengguna pada MVP.
+menyediakan `file_url` sebagai alias path endpoint tersebut. Tidak ada tabel
+pengguna, login, atau foreign key pengguna pada MVP.
 
 ## Konvensi
 

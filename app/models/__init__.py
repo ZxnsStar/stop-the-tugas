@@ -1,6 +1,6 @@
 """PostgreSQL (Neon) data access layer for Stop The Tugas.
 
-One module per table, matching ``database/physical/schema.sql``:
+One module per table, matching the database migrations:
 
 * :mod:`app.models.course`
 * :mod:`app.models.agenda`

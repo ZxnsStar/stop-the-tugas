@@ -6,8 +6,8 @@ branch (never production) and prefer a *direct* (non-pooled) connection string,
 because the fixtures rely on ``SET search_path`` staying in effect.
 
 Isolation: the session creates a throw-away schema ``test_<random>``, applies
-``database/physical/schema.sql`` inside it, and drops it afterwards. Existing
-tables in the target database are never touched.
+the numbered files in ``migrations/`` inside it, and drops it afterwards.
+Existing tables in the target database are never touched.
 
 Example::
 
@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SCHEMA_SQL = ROOT / "database" / "physical" / "schema.sql"
+MIGRATION_FILES = sorted((ROOT / "migrations").glob("*.sql"))
 SEED_SQL = ROOT / "database" / "physical" / "seed.sql"
 TABLES = "reminder, agenda, material, push_subscription, course"
 
@@ -53,7 +53,8 @@ def schema_name(database_url: str, postgres_driver) -> Iterator[str]:
     with postgres_driver.connect(database_url) as setup:
         setup.execute(f"CREATE SCHEMA {name}")
         setup.execute(f"SET search_path TO {name}")
-        setup.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+        for migration in MIGRATION_FILES:
+            setup.execute(migration.read_text(encoding="utf-8"))
     yield name
     with postgres_driver.connect(database_url) as teardown:
         teardown.execute(f"DROP SCHEMA {name} CASCADE")

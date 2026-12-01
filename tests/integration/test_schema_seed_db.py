@@ -1,4 +1,4 @@
-"""Integration tests for database/physical/schema.sql and seed.sql (PostgreSQL).
+"""Integration tests for the migrations and seed.sql (PostgreSQL).
 
 Runs the real DDL in an isolated schema (see ``conftest.py``) and checks the
 behaviour CONTRIBUTING.md asks for: ``TIMESTAMPTZ`` columns, ``ON DELETE CASCADE``

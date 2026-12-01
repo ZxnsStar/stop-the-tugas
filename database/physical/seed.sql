@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Stop The Tugas - Seed data (development / demo only)
--- Run AFTER schema.sql. Do not run on production.
+-- Run AFTER all numbered migrations. Development/demo only; do not run in production.
 -- All timestamps are written with an explicit WIB offset (+07:00).
 -- No personal data, credentials, or push subscriptions are seeded.
 -- =============================================================================
