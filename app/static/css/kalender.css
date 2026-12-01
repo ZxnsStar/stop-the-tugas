@@ -1,0 +1,92 @@
+/* Stop The Tugas - Tab Kalender (Team C: Calendar & Schedules)
+   Palet mengikuti desain UI/UX: navy #1E3A8A, latar #F8FAFF, font Montserrat */
+:root{--navy:#1E3A8A;--bg:#F8FAFF;--line:#D5DDF0;--line2:#B8C4E0;--mut:#4B5B85;--ink:#0F1B3D;--soft:#DCE4F7;--warnbg:#FFEDD5;--warn:#7C2D12;--dot:#F97316;--err:#B91C1C}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Montserrat,system-ui,sans-serif;line-height:1.45}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+
+/* Header + navigasi (dipakai bersama tab lain) */
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 40px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:17px;color:var(--navy);letter-spacing:-.01em}
+.nav{display:flex;gap:6px}
+.nv{display:inline-block;border:0;background:transparent;padding:9px 18px;border-radius:999px;font-size:14px;font-weight:600;cursor:pointer;color:#3B4A73;text-decoration:none}
+.nv:hover{background:var(--soft)}
+.nv[aria-current="page"]{background:var(--navy);color:var(--bg)}
+
+/* Layout + teks */
+main{max-width:1000px;margin:0 auto;padding:28px 24px 64px;display:flex;flex-direction:column;gap:18px}
+.eb{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin-bottom:4px}
+h1{margin:0;font-weight:800;font-size:30px;letter-spacing:-.02em;color:var(--navy)}
+h2{margin:0;font-size:17px;font-weight:700}
+h2:focus{outline:none}
+.t{font-size:12px;color:var(--mut)}
+.c{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:18px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* Tombol + form */
+.b{font-weight:600;font-size:13px;border-radius:8px;padding:9px 14px;border:1px solid var(--line2);background:var(--bg);cursor:pointer}
+.b:hover{background:var(--soft)}
+.b:disabled{opacity:.6;cursor:not-allowed}
+.b.sm{padding:5px 10px}
+.pr{background:var(--navy);color:var(--bg);border-color:var(--navy)}
+.pr:hover{background:#17306F}
+.dg{background:var(--err);color:#fff;border-color:var(--err)}
+.dg:hover{background:#991B1B}
+.chips{display:flex;gap:8px;margin:10px 0 4px}
+.chip.on{background:var(--navy);color:var(--bg);border-color:var(--navy)}
+label.f{display:block;font-size:12px;color:var(--mut)}
+.in{width:100%;padding:10px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--bg);font-size:14px;margin-top:6px}
+.in[aria-invalid="true"]{border-color:var(--err)}
+.er{font-size:12px;color:var(--err);margin-top:4px}
+
+/* Kalender bulanan */
+.nav-bulan{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.nav-bulan strong{font-size:18px;font-weight:700}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.dow{text-align:center;font-size:12px;color:var(--mut);padding-bottom:2px}
+.cl{border:1px solid var(--line);border-radius:10px;height:62px;background:var(--bg);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:15px;font-weight:600}
+.cl:hover{background:var(--soft)}
+.cl.today{border:2px solid var(--navy)}
+.cl.sel{background:var(--navy);color:var(--bg);border-color:var(--navy)}
+.cl.void{visibility:hidden}
+.dots{display:flex;gap:4px;height:7px}
+.dots i{width:7px;height:7px;border-radius:50%;display:block;background:transparent}
+.dots i.k.on{background:var(--navy)}
+.dots i.t.on{background:var(--dot)}
+.cl.sel .dots i.on{background:var(--bg)}
+.legend{margin-top:10px;display:flex;gap:16px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+
+/* Daftar agenda harian */
+.rw{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.rw .grow{flex:1;min-width:0}
+.rw b{font-size:14px;font-weight:600}
+.tm{width:52px;display:flex;flex-direction:column}
+.tm b{font-size:13px}
+.badge{font-size:12px;font-weight:700;border-radius:6px;padding:4px 8px;background:#E3E9F8;color:var(--mut);white-space:nowrap}
+.badge.warn{background:var(--warnbg);color:var(--warn)}
+.badge.kul{background:var(--soft);color:var(--navy)}
+.empty{padding:14px 0 4px;font-size:14px}
+
+/* Dialog konfirmasi hapus + toast */
+#modal{position:fixed;inset:0;background:rgba(15,27,61,.5);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+#modal.show{display:flex}
+.dlg{background:var(--bg);border-radius:14px;padding:24px;width:min(400px,100%);box-shadow:0 16px 48px rgba(0,0,0,.3)}
+.dlg h3{margin:0;font-size:18px;font-weight:700}
+.dlg p{font-size:14px;color:#3B4A73;margin:8px 0 0;line-height:1.5}
+.dlg .row{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+#toasts{position:fixed;top:76px;right:20px;width:min(320px,calc(100vw - 40px));display:flex;flex-direction:column;gap:10px;z-index:30}
+.toast{background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--navy);border-radius:10px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.15);display:flex;gap:10px;font-size:14px}
+.toast span{flex:1}
+.toast button{border:0;background:transparent;cursor:pointer;font-size:18px;line-height:1;color:var(--mut)}
+
+@media (max-width:720px){
+  .top{padding:10px 16px}.nv{padding:8px 12px}
+  main{padding:20px 16px 48px}
+  h1{font-size:26px}
+  .two{grid-template-columns:1fr}
+  .cl{height:48px;font-size:13px}
+  .rw{flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:no-preference){.nv,.b,.cl{transition:background .15s}}

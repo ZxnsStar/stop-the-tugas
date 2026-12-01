@@ -50,11 +50,13 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     from app.routes.calendar import calendar_bp
     from app.routes.materials import materials_bp
+    from app.routes.pages import pages_bp
     from app.routes.reminder import reminder_bp
 
     app.register_blueprint(reminder_bp)
     app.register_blueprint(calendar_bp)
     app.register_blueprint(materials_bp)
+    app.register_blueprint(pages_bp)
 
     api_services = app.config.get("API_SERVICES")
     if api_services is None and app.config["DATABASE_URL"]:
