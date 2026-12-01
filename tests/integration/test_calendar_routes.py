@@ -1,7 +1,9 @@
 """Calendar route tests using injected in-memory service boundaries."""
 
 from datetime import datetime
+from unittest.mock import MagicMock
 
+from app.services import reminder_service
 from app.services.calendar_service import Agenda
 from app.services.time_service import WIB
 
