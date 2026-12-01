@@ -37,6 +37,8 @@
 - **File Storage:** Persistent object storage (e.g., Vercel Blob / Supabase Storage) for PDFs on serverless deployment (avoiding ephemeral local disk on Vercel)
 - **Deployment:** [Vercel](https://vercel.com/docs/deployments)
 
+The Flask app factory registers the calendar, materials, and reminder blueprints. Route-backed operations use repositories/operations injected through `app.extensions` (`calendar_repository`, `reminder_repository`, `materials_repository`, and `reminder_operations`). Persistence adapters are not included yet; endpoints that require an unconfigured adapter return `503 Service Unavailable` rather than reporting a successful operation.
+
 ---
 
 ## 🗄️ Database Design (ERD & Physical Model)
