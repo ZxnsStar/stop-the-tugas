@@ -57,6 +57,7 @@ def test_unsubscribe_success(client, monkeypatch):
     )
 
     assert response.status_code == 200
+<<<<<<< HEAD
     remove.assert_called_once_with("https://push.example.com/abc")
 
 
@@ -110,3 +111,7 @@ def test_cron_with_valid_secret_dispatches(client, monkeypatch):
     assert response.status_code == 200
     assert response.get_json() == {"sent": 2}
     dispatch.assert_called_once_with()
+=======
+    assert response.get_json() == {"data": summary}
+    dispatch.assert_called_once_with()
+>>>>>>> c48d7334d2dc198df493b29d0f9b9f4586c19c6a

@@ -204,6 +204,7 @@ def test_materials_have_no_update_endpoint(client, method):
     response = getattr(client, method)("/api/materials/1", json={"title": "Baru"})
 
     assert response.status_code == 405
+<<<<<<< HEAD
 
 
 def test_material_routes_report_missing_repository(app):
@@ -213,3 +214,5 @@ def test_material_routes_report_missing_repository(app):
 
     assert response.status_code == 503
     assert "repository" in response.get_json()["error"].lower()
+=======
+>>>>>>> c48d7334d2dc198df493b29d0f9b9f4586c19c6a
