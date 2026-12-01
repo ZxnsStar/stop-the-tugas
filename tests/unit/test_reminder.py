@@ -1,9 +1,9 @@
 """Unit test untuk logika frontend halaman Pengingat (`reminder.py`)."""
 
-from datetime import date, timedelta
 import importlib.util
-from pathlib import Path
 import unittest
+from datetime import date, timedelta
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -50,7 +50,9 @@ class TestReminderContractAndParsing(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["agenda_id"], 2)
         self.assertEqual(reminder.extract_list_from_payload(None), [])
-        self.assertEqual(reminder.extract_list_from_payload({"agendas": [items[0]]}), [])
+        self.assertEqual(
+            reminder.extract_list_from_payload({"agendas": [items[0]]}), []
+        )
 
     def test_extract_error_message_from_error_envelope(self) -> None:
         payload = {
@@ -117,9 +119,11 @@ class TestReminderFormattingAndHtml(unittest.TestCase):
 
         self.assertEqual(reminder.extract_time_wib(item), "22.15")
         self.assertEqual(
-            reminder.extract_date_wib(
-                {"deadline_dttm": "2026-12-10T00:15:00+09:00"}
-            ),
+            reminder.extract_time_wib({"start_dttm": "2026-12-10T00:15:00Z"}),
+            "07.15",
+        )
+        self.assertEqual(
+            reminder.extract_date_wib({"deadline_dttm": "2026-12-10T00:15:00+09:00"}),
             date(2026, 12, 9),
         )
 
@@ -191,6 +195,22 @@ class TestReminderFormattingAndHtml(unittest.TestCase):
         self.assertNotIn("<script>", tasks_html)
         self.assertIn("&lt;script&gt;", tasks_html)
 
+    def test_release_proxy_destroys_tracked_proxy_once(self) -> None:
+        class DummyProxy:
+            destroy_count = 0
+
+            def destroy(self) -> None:
+                self.destroy_count += 1
+
+        proxy = DummyProxy()
+        reminder.state["active_proxies"].append(proxy)
+
+        reminder._release_proxy(proxy)
+        reminder._release_proxy(proxy)
+
+        self.assertEqual(proxy.destroy_count, 1)
+        self.assertNotIn(proxy, reminder.state["active_proxies"])
+
 
 class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
@@ -200,6 +220,7 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
             "subscription": reminder.state["subscription"],
             "today_agendas": list(reminder.state["today_agendas"]),
             "tomorrow_agendas": list(reminder.state["tomorrow_agendas"]),
+            "active_proxies": list(reminder.state["active_proxies"]),
         }
 
     def tearDown(self) -> None:
@@ -263,6 +284,26 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(reminder.state["today_agendas"][0]["title"], "Cached")
         mock_toast.assert_called_once()
         self.assertIn("Adapter tidak tersedia", mock_toast.call_args.args[0])
+
+    async def test_load_agendas_reports_browser_request_errors(self) -> None:
+        today = date(2026, 12, 1)
+
+        async def failed_fetch(_url: str):
+            raise RuntimeError("Browser fetch failed")
+
+        with (
+            patch.object(reminder, "today_wib", return_value=today),
+            patch.object(reminder, "_fetch_json", side_effect=failed_fetch),
+            patch.object(
+                reminder, "_browser_exception_types", return_value=(RuntimeError,)
+            ),
+            patch.object(reminder, "render_agendas"),
+            patch.object(reminder, "show_toast") as mock_toast,
+        ):
+            await reminder.load_agendas()
+
+        mock_toast.assert_called_once()
+        self.assertIn("Browser fetch failed", mock_toast.call_args.args[0])
 
     async def test_enable_notifications_success_puts_subscription(self) -> None:
         class DummySub:
@@ -362,7 +403,9 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
         mock_storage.assert_called_once_with(False)
         DummySub.unsubscribe.assert_awaited_once()
 
-    async def test_disable_notifications_keeps_state_when_api_delete_fails(self) -> None:
+    async def test_disable_notifications_keeps_state_when_api_delete_fails(
+        self,
+    ) -> None:
         class DummySub:
             endpoint = "https://push.example/endpoint-1"
             unsubscribe = AsyncMock(return_value=True)
@@ -375,7 +418,9 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
             patch.object(
                 reminder,
                 "_fetch_json",
-                new=AsyncMock(return_value=(503, {"error": {"message": "Unavailable"}})),
+                new=AsyncMock(
+                    return_value=(503, {"error": {"message": "Unavailable"}})
+                ),
             ),
             patch.object(reminder, "_set_notif_storage") as mock_storage,
             patch.object(reminder, "render_bell"),

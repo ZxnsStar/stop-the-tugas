@@ -11,7 +11,14 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from app.models.db import Connection, Row, execute, fetch_all, fetch_one, fetch_returning
+from app.models.db import (
+    Connection,
+    Row,
+    execute,
+    fetch_all,
+    fetch_one,
+    fetch_returning,
+)
 
 WIB = ZoneInfo("Asia/Jakarta")
 AGENDA_TYPES = ("TUGAS", "KULIAH")

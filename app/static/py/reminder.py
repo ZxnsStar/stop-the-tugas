@@ -70,7 +70,7 @@ def _parse_datetime_wib(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value.strip():
         return None
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value.strip())
     except ValueError:
         return None
     if parsed.tzinfo is None:
@@ -202,12 +202,14 @@ def partition_agendas(
     tasks = [
         item
         for _, item in combined
-        if str(item.get("agenda_typ") or item.get("type") or "").strip().upper() == "TUGAS"
+        if str(item.get("agenda_typ") or item.get("type") or "").strip().upper()
+        == "TUGAS"
     ]
     classes = [
         (day_label, item)
         for day_label, item in combined
-        if str(item.get("agenda_typ") or item.get("type") or "").strip().upper() == "KULIAH"
+        if str(item.get("agenda_typ") or item.get("type") or "").strip().upper()
+        == "KULIAH"
     ]
     return tasks, classes
 
@@ -231,7 +233,9 @@ def build_tasks_html(task_items: list[dict[str, Any]], today: date) -> str:
     rows: list[str] = []
     for item in task_items:
         title = esc(item.get("title") or "Tugas")
-        course = esc(item.get("course_name") or item.get("course_code") or "Mata kuliah")
+        course = esc(
+            item.get("course_name") or item.get("course_code") or "Mata kuliah"
+        )
         deadline_date = extract_date_wib(item)
         badge = "Tugas"
         meta_date = ""
@@ -241,7 +245,7 @@ def build_tasks_html(task_items: list[dict[str, Any]], today: date) -> str:
             meta_date = f" &middot; {esc(deadline_date.isoformat())}"
         rows.append(
             '<div class="rw"><div class="grow">'
-            f"<b>{title}</b><div class=\"t\">{course}{meta_date}</div>"
+            f'<b>{title}</b><div class="t">{course}{meta_date}</div>'
             "</div>"
             f'<span class="badge warn">{esc(badge)}</span></div>'
         )
@@ -250,7 +254,9 @@ def build_tasks_html(task_items: list[dict[str, Any]], today: date) -> str:
 
 def build_classes_html(class_items: list[tuple[str, dict[str, Any]]]) -> str:
     if not class_items:
-        return '<div class="empty">Tidak ada jadwal kuliah pada hari ini atau besok.</div>'
+        return (
+            '<div class="empty">Tidak ada jadwal kuliah pada hari ini atau besok.</div>'
+        )
 
     rows: list[str] = []
     for day_label, item in class_items:
@@ -260,13 +266,11 @@ def build_classes_html(class_items: list[tuple[str, dict[str, Any]]]) -> str:
         loc = esc(item.get("class_loc") or item.get("room") or "-")
         reminder = half_hour_before(start)
         reminder_label = (
-            f"Diingatkan {reminder}"
-            if reminder != "--.--"
-            else "Waktu tidak tersedia"
+            f"Diingatkan {reminder}" if reminder != "--.--" else "Waktu tidak tersedia"
         )
         rows.append(
             '<div class="rw"><div class="grow">'
-            f"<b>{title}</b><div class=\"t\">{esc(day_label)} &middot; {start_label} &middot; {loc}</div>"
+            f'<b>{title}</b><div class="t">{esc(day_label)} &middot; {start_label} &middot; {loc}</div>'
             "</div>"
             f'<span class="badge kul">{reminder_label}</span></div>'
         )
@@ -285,6 +289,14 @@ def _runtime_modules() -> tuple[Any, Any, Any, Any]:
     return create_proxy, to_js, document, window
 
 
+def _browser_exception_types() -> tuple[type[BaseException], ...]:
+    try:
+        from pyodide.ffi import JsException
+    except ModuleNotFoundError:
+        return (RuntimeError,)
+    return (JsException,)
+
+
 def _set_notif_storage(enabled: bool) -> None:
     _, _, _, window = _runtime_modules()
     window.localStorage.setItem(STORAGE_KEY, "true" if enabled else "false")
@@ -296,12 +308,10 @@ def _track_proxy(proxy: Any) -> Any:
 
 
 def _release_proxy(proxy: Any) -> None:
-    try:
-        if proxy in state["active_proxies"]:
-            state["active_proxies"].remove(proxy)
-        proxy.destroy()
-    except Exception:
-        pass
+    if proxy not in state["active_proxies"]:
+        return
+    state["active_proxies"].remove(proxy)
+    proxy.destroy()
 
 
 def show_toast(message: str, is_error: bool = False) -> None:
@@ -403,7 +413,7 @@ async def load_agendas() -> None:
     for target, key in ((today, "today_agendas"), (tomorrow, "tomorrow_agendas")):
         try:
             status, data = await _fetch_json(build_calendar_day_url(target))
-        except Exception as exc:
+        except _browser_exception_types() as exc:
             errors.append(f"{target.isoformat()}: {exc}")
             continue
 
@@ -454,7 +464,7 @@ async def _register_sw_with_fallback() -> Any:
             else:
                 await sw_container.register(sw_url)
             return await sw_container.ready
-        except Exception as exc:
+        except _browser_exception_types() as exc:
             last_err = exc
     raise last_err or RuntimeError("Gagal mendaftarkan Service Worker.")
 
@@ -513,10 +523,7 @@ async def enable_notifications() -> None:
         "PUT",
         body,
     )
-    if (
-        sub_status not in (200, 201)
-        or not isinstance(response.get("data"), dict)
-    ):
+    if sub_status not in (200, 201) or not isinstance(response.get("data"), dict):
         show_toast(
             extract_error_message(response, "Gagal menyimpan subscription"),
             True,
@@ -541,7 +548,7 @@ async def disable_notifications() -> None:
                 raise RuntimeError("Service Worker tidak tersedia.")
             registration = await sw_container.ready
             subscription = await registration.pushManager.getSubscription()
-        except Exception as exc:
+        except _browser_exception_types() + (RuntimeError,) as exc:
             show_toast(f"Gagal memeriksa subscription browser: {exc}", True)
             return
 
@@ -569,7 +576,7 @@ async def disable_notifications() -> None:
     unsubscribe_error = None
     try:
         await subscription.unsubscribe()
-    except Exception as exc:
+    except _browser_exception_types() + (RuntimeError,) as exc:
         unsubscribe_error = exc
 
     state["subscription"] = None
@@ -596,7 +603,7 @@ async def on_toggle(_event: Any) -> None:
             await disable_notifications()
         else:
             await enable_notifications()
-    except Exception as exc:
+    except _browser_exception_types() + (RuntimeError, ValueError) as exc:
         show_toast(f"Terjadi gangguan: {exc}", True)
     finally:
         state["busy"] = False
@@ -610,7 +617,7 @@ async def init_page() -> None:
         today_el.textContent = f"{format_today_id(today_wib())} · waktu WIB"
     try:
         state["notif_on"] = window.localStorage.getItem(STORAGE_KEY) == "true"
-    except Exception as exc:
+    except _browser_exception_types() as exc:
         state["notif_on"] = False
         show_toast(f"Preferensi notifikasi tidak dapat dibaca: {exc}", True)
 
