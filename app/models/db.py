@@ -18,8 +18,11 @@ Params = Sequence[Any]
 Connection = Any  # DB-API / psycopg connection
 
 
-def get_connection() -> Connection:
+def get_connection(database_url: str | None = None) -> Connection:
     """Open a connection to Neon using the ``DATABASE_URL`` environment variable.
+
+    Args:
+        database_url: Optional connection URL supplied by application config.
 
     Returns:
         A new psycopg connection (autocommit off). The caller must close it.
@@ -29,7 +32,7 @@ def get_connection() -> Connection:
     """
     import psycopg  # lazy import: unit tests do not need a live driver
 
-    url = os.environ.get("DATABASE_URL")
+    url = os.environ.get("DATABASE_URL") if database_url is None else database_url
     if not url:
         raise RuntimeError("DATABASE_URL is not set")
     return psycopg.connect(url)

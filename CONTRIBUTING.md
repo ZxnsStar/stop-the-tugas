@@ -51,7 +51,7 @@ Before starting or reviewing a PR, verify it respects our MVP boundaries:
 - **No Login System:** Do not add user authentication, login screens, user accounts, or `USER` foreign keys to core MVP flows.
 - **CRD Without Update on Materials:** Do not implement edit/update endpoints or UI flows for uploaded study materials or their metadata.
 - **Timezone Consistency:** Always interpret and display schedules and reminders in **`WIB (Asia/Jakarta)`** and store timestamps unambiguously (`TIMESTAMPTZ` in PostgreSQL).
-- **Serverless Safety:** Never rely on ephemeral local filesystem writes in production on Vercel—use configured persistent storage for PDFs and environment variables for secrets.
+- **Serverless Safety:** Never rely on ephemeral local filesystem writes in production on Vercel—store PDF objects in private S3-compatible Object Storage, keep only metadata and the API retrieval path in Neon PostgreSQL, and keep credentials in environment variables.
 
 ---
 
@@ -65,8 +65,10 @@ To prevent regressions on `dev`, **any PR that adds or modifies backend routes, 
   - `tests/fixtures/` — Lightweight sample PDFs and test assets (keep fixture files small and non-copyrighted).
 - **Local Verification:**
   ```bash
+  python -m pip install -r requirements-dev.txt
   ruff check .
-  pytest -v
+  pytest tests/unit -v
+  pytest tests/integration -v
   ```
 - **PR Approval Rule:** Team leads reviewing a code PR into `dev` should verify that relevant unit/integration tests are included and passing in GitHub Actions (`.github/workflows/ci.yml`) before approving.
 

@@ -15,6 +15,7 @@ Treat planning artifacts as follows:
 When planning artifacts conflict, use the MVP scope in README and CONTRIBUTING, then the ERD and algorithm documentation. In particular:
 
 - Material uploads accept PDF only and are at most `10485760` bytes (10 MB).
+- Material metadata and the API retrieval path live in Neon; PDF objects are stored in private S3-compatible Object Storage. `material.file_pth` stores the API file endpoint, matching the ERD.
 - A mockup that says 20 MB or another size is outdated and must not change the 10 MB requirement.
 - Assignment reminders are `H-7`, `H-3`, and `H-1`.
 - Class reminders are `H-1 at 19:00 WIB` and `H-30 minutes` before class start.
@@ -29,13 +30,13 @@ When planning artifacts conflict, use the MVP scope in README and CONTRIBUTING, 
 - Agenda editing is not in scope unless a specific approved task explicitly asks for it. Team C is responsible for create and delete workflows.
 - Material editing and metadata editing are prohibited. Materials use CRD only: Create, Read/download, and Delete.
 - Do not add RBAC, approval workflows, analytics dashboards, or post-MVP features outside the requested task.
-- Production PDF storage must be persistent object storage. Do not use ephemeral local disk writes on Vercel.
+- Production PDF files are stored persistently in S3-compatible Object Storage; do not use ephemeral local disk writes on Vercel.
 
 ## 3. Teams and Ownership
 
 - **Team B - Reminders and Web Push:** subscription management, WIB scheduling, reminder dispatch, and duplicate prevention.
 - **Team C - Calendar and Agendas:** monthly/daily views, agenda creation/deletion, course and location fields, empty-date states, and delete confirmation.
-- **Team D - Materials:** folder/course grouping, PDF validation, metadata, preview/download, delete confirmation, and persistent storage.
+- **Team D - Materials:** folder/course grouping, PDF validation, metadata, preview/download, delete confirmation, and S3-compatible object storage.
 - **UI/UX:** Montserrat, the approved palette, responsive states, empty states, notifications, validation errors, and modals.
 - **Flowchart and Algorithm:** documented scheduling, calendar, and CRD flows.
 - **Database Engineering:** Oracle Data Modeler artifacts and Neon PostgreSQL schema alignment.
@@ -79,7 +80,7 @@ Use the planned Oracle Data Modeler entities and columns instead of inventing al
 | `AGENDA` | Assignment and class items | `agenda_id`, `title`, `agenda_typ`, `description`, `start_dttm`, `end_dttm`, `deadline_dttm`, `class_loc`, `created_at`, `COURSE_course_id`, `creator` |
 | `REMINDER` | Pending/scheduled dispatches | `reminder_id`, `reminder_typ`, `scheduled_at`, `created_at`, `AGENDA_agenda_id`, `claimed_at` |
 | `PUSH_SUBSCRIPTION` | Browser push subscriptions | `subscription_id`, `endpoint`, `p256dh`, `auth`, `created_at` |
-| `MATERIAL` | Uploaded PDF metadata | `material_id`, `title`, `file_nm`, `file_pth`, `file_sz`, `mime_type`, `uploaded_at`, `COURSE_course_id`, `creator` |
+| `MATERIAL` | Uploaded PDF metadata and object retrieval path | `material_id`, `title`, `file_nm`, `file_pth`, `file_sz`, `mime_type`, `uploaded_at`, `COURSE_course_id`, `creator` |
 
 Database implementation rules:
 
@@ -91,7 +92,7 @@ Database implementation rules:
 - Do not add users or user IDs to core MVP tables.
 - Database DDL changes require explicit approval and corresponding migration/schema documentation.
 
-The repository currently contains the `.dmd` project and ERD exports, but no implemented application schema under `database/physical/` or migration SQL under `migrations/`. Before adding DDL or migrations, inspect the current worktree and ask first for schema changes.
+The numbered PostgreSQL migrations under `migrations/` define the application schema; `database/physical/schema.sql` is a consolidated reference. Before adding further DDL or migrations, inspect the current worktree and ask first for schema changes.
 
 ## 6. Calendar and Agenda Behavior
 
@@ -138,7 +139,7 @@ PDF validation is mandatory:
 - Return clear Indonesian or English UI errors matching the design.
 - Unit test the size boundary, MIME mismatch, signature mismatch, and successful upload.
 
-Store the original filename, persistent path/storage URL, size, MIME type, upload timestamp, course relation, title, and creator. Never store copyrighted fixture PDFs in the repository.
+Store the original filename, API retrieval path in `file_pth`, size, MIME type, upload timestamp, course relation, title, and creator. Store PDF bytes in private S3-compatible Object Storage, not PostgreSQL or local disk. Never store copyrighted fixture PDFs in the repository.
 
 ## 9. Design and Frontend Rules
 

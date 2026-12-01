@@ -24,7 +24,7 @@ def require_adapter(services: Any, operation: str):
 def unavailable():
     return error_response(
         "service_unavailable",
-        "Integrasi backend, Web Push, atau storage belum tersedia.",
+        "Integrasi database atau Web Push belum tersedia.",
         503,
     )
 

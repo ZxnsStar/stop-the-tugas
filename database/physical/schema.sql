@@ -9,12 +9,15 @@
 --   * Reminders are removed automatically with their agenda (ON DELETE CASCADE).
 --   * Cron dispatch uses reminder.claimed_at + FOR UPDATE SKIP LOCKED.
 --   * Materials are CRD only (no update flow); only PDF <= 10 MB is accepted.
+--   * Material PDF files are stored in private S3-compatible object storage;
+--     material.file_pth stores the API file endpoint, not binary content.
 --
 -- Oracle -> PostgreSQL type mapping:
 --   INTEGER (PK)                  -> INTEGER GENERATED ALWAYS AS IDENTITY
 --   VARCHAR2(n)                   -> VARCHAR(n)
 --   CLOB                          -> TEXT
 --   TIMESTAMP WITH TIME ZONE      -> TIMESTAMPTZ
+--   PDF object storage            -> S3-compatible object storage
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
