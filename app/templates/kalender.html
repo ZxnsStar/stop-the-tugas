@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalender · Stop The Tugas</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%234A90E2'/%3E%3Cpolygon points='79.6,62.2 62.2,79.6 37.8,79.6 20.4,62.2 20.4,37.8 37.8,20.4 62.2,20.4 79.6,37.8' fill='%23F8FAFF'/%3E%3Cpath d='M34 52L46 64L67 38' stroke='%234A90E2' stroke-width='9' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="static/css/kalender.css">
+<!-- PyScript: seluruh logika kalender ada di static/py/kalender.py -->
+<script type="module" src="https://pyscript.net/releases/2024.11.1/core.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg width="44" height="44" viewBox="0 0 100 100" role="img" aria-label="Logo Stop The Tugas"><defs><linearGradient id="lgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B7D3DC"/><stop offset="1" stop-color="#4A90E2"/></linearGradient><linearGradient id="lgB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7DB4D8"/><stop offset="1" stop-color="#4A90E2"/></linearGradient></defs><circle cx="50" cy="50" r="48" fill="url(#lgA)"/><polygon points="79.6,62.2 62.2,79.6 37.8,79.6 20.4,62.2 20.4,37.8 37.8,20.4 62.2,20.4 79.6,37.8" fill="#F8FAFF" stroke="#F8FAFF" stroke-width="4" stroke-linejoin="round"/><path d="M34 52 L46 64 L67 38" stroke="url(#lgB)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+    <span>Stop The Tugas</span>
+  </div>
+  <!-- TODO: samakan href dengan halaman tab milik tim lain -->
+  <nav class="nav" aria-label="Navigasi utama">
+    <a class="nv" href="pengingat.html">Pengingat</a>
+    <a class="nv" href="kalender.html" aria-current="page">Kalender</a>
+    <a class="nv" href="materi.html">Materi</a>
+  </nav>
+</header>
+
+<main id="app"><p class="t">Memuat kalender…</p></main>
+<noscript><p class="t">Kalender membutuhkan JavaScript aktif agar PyScript bisa berjalan.</p></noscript>
+
+<div id="modal" aria-hidden="true">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt">
+    <h3 id="dt"></h3>
+    <p id="dm"></p>
+    <div class="row">
+      <button class="b" id="cancelBtn" data-act="cancelDel">Batal</button>
+      <button class="b dg" data-act="doDel">Ya, hapus</button>
+    </div>
+  </div>
+</div>
+<div id="toasts" aria-live="polite"></div>
+
+<script type="py" src="static/py/kalender.py"></script>
+</body>
+</html>

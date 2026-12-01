@@ -15,3 +15,10 @@ def index() -> Response:
 def reminder_page() -> str:
     """Render the frontend Pengingat page."""
     return render_template("reminder.html")
+
+
+@pages_bp.get("/kalender")
+@pages_bp.get("/kalender.html")
+def kalender() -> str:
+    """Render the calendar page."""
+    return render_template("kalender.html")
