@@ -1,17 +1,80 @@
-"""Test route materials (Team D). Service di-mock, tanpa database/storage."""
+"""Materials route tests using an injected in-memory repository."""
 
 import io
-from unittest.mock import MagicMock
 
 import pytest
 
-from app.services import materials_service
+from app.services.materials_service import Material, MaterialFile
 
-PDF_BYTES = b"%PDF-1.4 isi pdf contoh"
+PDF_BYTES = b"%PDF-1.4 sample PDF"
+
+
+class FakeMaterialsRepository:
+    def __init__(self) -> None:
+        self.materials: dict[str, Material] = {}
+        self.contents: dict[str, bytes] = {}
+
+    def create_material(
+        self,
+        *,
+        course_label: str,
+        title: str,
+        creator: str,
+        file_name: str,
+        content_type: str,
+        size_bytes: int,
+        content: bytes,
+    ) -> Material:
+        material = Material(
+            id="3",
+            course_label=course_label,
+            title=title,
+            creator=creator,
+            file_name=file_name,
+            content_type=content_type,
+            size_bytes=size_bytes,
+            storage_key="materials/3",
+        )
+        self.materials[material.id] = material
+        self.contents[material.id] = content
+        return material
+
+    def list_materials(self, course_label: str | None = None) -> list[Material]:
+        materials = list(self.materials.values())
+        if course_label:
+            materials = [
+                material
+                for material in materials
+                if material.course_label == course_label
+            ]
+        return materials
+
+    def get_material(self, material_id: str) -> Material | None:
+        return self.materials.get(material_id)
+
+    def get_material_file(self, material_id: str) -> MaterialFile | None:
+        material = self.materials.get(material_id)
+        content = self.contents.get(material_id)
+        if material is None or content is None:
+            return None
+        return MaterialFile(material.file_name, content)
+
+    def delete_material(self, material_id: str) -> bool:
+        if material_id not in self.materials:
+            return False
+        del self.materials[material_id]
+        del self.contents[material_id]
+        return True
+
+
+@pytest.fixture()
+def repository(app):
+    repo = FakeMaterialsRepository()
+    app.extensions["materials_repository"] = repo
+    return repo
 
 
 def _form(**overrides):
-    """Membuat data multipart valid; field bisa ditimpa atau dihapus (None)."""
     data = {
         "file": (io.BytesIO(PDF_BYTES), "catatan.pdf"),
         "title": "Catatan Basis Data",
@@ -22,60 +85,43 @@ def _form(**overrides):
     return {key: value for key, value in data.items() if value is not None}
 
 
-def test_list_materials_without_filter(client, monkeypatch):
-    items = [{"id": 1, "title": "Catatan"}]
-    lister = MagicMock(return_value=items)
-    monkeypatch.setattr(materials_service, "list_materials", lister, raising=False)
+def test_list_materials_filters_by_course(client, repository):
+    repository.create_material(
+        course_label="Basis Data",
+        title="Catatan",
+        creator="Andi",
+        file_name="catatan.pdf",
+        content_type="application/pdf",
+        size_bytes=len(PDF_BYTES),
+        content=PDF_BYTES,
+    )
 
-    response = client.get("/api/materials")
-
-    assert response.status_code == 200
-    assert response.get_json() == {"materials": items}
-    lister.assert_called_once_with(None)
-
-
-def test_list_materials_with_course_filter(client, monkeypatch):
-    lister = MagicMock(return_value=[])
-    monkeypatch.setattr(materials_service, "list_materials", lister, raising=False)
-
-    response = client.get("/api/materials?course=Basis Data")
+    response = client.get("/api/materials?course=Basis%20Data")
 
     assert response.status_code == 200
-    lister.assert_called_once_with("Basis Data")
+    assert response.get_json()["materials"][0]["course_label"] == "Basis Data"
 
 
-def test_create_material_success(client, monkeypatch):
-    create = MagicMock(return_value={"id": 3, "title": "Catatan Basis Data"})
-    monkeypatch.setattr(materials_service, "create_material", create, raising=False)
-
+def test_create_material_validates_and_persists_pdf(client, repository):
     response = client.post(
         "/api/materials", data=_form(), content_type="multipart/form-data"
     )
 
     assert response.status_code == 201
-    assert response.get_json()["id"] == 3
-    args = create.call_args.args
-    assert args[0].filename == "catatan.pdf"
-    assert args[1:] == ("Catatan Basis Data", "Basis Data", "Andi")
+    assert response.get_json()["id"] == "3"
+    assert repository.contents["3"] == PDF_BYTES
 
 
-def test_create_material_without_file_returns_400(client, monkeypatch):
-    create = MagicMock()
-    monkeypatch.setattr(materials_service, "create_material", create, raising=False)
-
+def test_create_material_without_file_returns_400(client, repository):
     response = client.post(
         "/api/materials", data=_form(file=None), content_type="multipart/form-data"
     )
 
     assert response.status_code == 400
-    create.assert_not_called()
 
 
 @pytest.mark.parametrize("missing", ["title", "course", "creator"])
-def test_create_material_missing_metadata_returns_400(client, monkeypatch, missing):
-    create = MagicMock()
-    monkeypatch.setattr(materials_service, "create_material", create, raising=False)
-
+def test_create_material_missing_metadata_returns_400(client, repository, missing):
     response = client.post(
         "/api/materials",
         data=_form(**{missing: ""}),
@@ -83,22 +129,20 @@ def test_create_material_missing_metadata_returns_400(client, monkeypatch, missi
     )
 
     assert response.status_code == 400
-    create.assert_not_called()
 
 
-def test_create_material_service_value_error_returns_400(client, monkeypatch):
-    create = MagicMock(side_effect=ValueError("Hanya file PDF yang diperbolehkan"))
-    monkeypatch.setattr(materials_service, "create_material", create, raising=False)
-
+def test_create_material_validation_error_returns_400(client, repository):
     response = client.post(
-        "/api/materials", data=_form(), content_type="multipart/form-data"
+        "/api/materials",
+        data=_form(file=(io.BytesIO(b"not PDF"), "wrong.pdf")),
+        content_type="multipart/form-data",
     )
 
     assert response.status_code == 400
-    assert response.get_json() == {"error": "Hanya file PDF yang diperbolehkan"}
+    assert "PDF" in response.get_json()["error"]
 
 
-def test_create_material_too_large_returns_413(app, client):
+def test_create_material_too_large_returns_413(app, client, repository):
     app.config["MAX_CONTENT_LENGTH"] = 10
 
     response = client.post(
@@ -109,70 +153,63 @@ def test_create_material_too_large_returns_413(app, client):
     assert "10 MB" in response.get_json()["error"]
 
 
-def test_get_material_file_preview(client, monkeypatch):
-    getter = MagicMock(return_value={"filename": "catatan.pdf", "content": PDF_BYTES})
-    monkeypatch.setattr(materials_service, "get_material_file", getter, raising=False)
-
-    response = client.get("/api/materials/1/file")
-
-    assert response.status_code == 200
-    assert response.mimetype == "application/pdf"
-    assert response.data == PDF_BYTES
-    assert "attachment" not in response.headers.get("Content-Disposition", "")
-    getter.assert_called_once_with(1)
-
-
-def test_get_material_file_download(client, monkeypatch):
-    getter = MagicMock(return_value={"filename": "catatan.pdf", "content": PDF_BYTES})
-    monkeypatch.setattr(materials_service, "get_material_file", getter, raising=False)
-
-    response = client.get("/api/materials/1/file?download=1")
-
-    assert response.status_code == 200
-    disposition = response.headers["Content-Disposition"]
-    assert "attachment" in disposition
-    assert "catatan.pdf" in disposition
-
-
-def test_get_material_file_not_found_returns_404(client, monkeypatch):
-    monkeypatch.setattr(
-        materials_service,
-        "get_material_file",
-        MagicMock(return_value=None),
-        raising=False,
+def test_get_material_file_supports_preview_and_download(client, repository):
+    repository.create_material(
+        course_label="Basis Data",
+        title="Catatan",
+        creator="Andi",
+        file_name="catatan.pdf",
+        content_type="application/pdf",
+        size_bytes=len(PDF_BYTES),
+        content=PDF_BYTES,
     )
 
+    preview = client.get("/api/materials/3/file")
+    download = client.get("/api/materials/3/file?download=1")
+
+    assert preview.status_code == 200
+    assert preview.mimetype == "application/pdf"
+    assert preview.data == PDF_BYTES
+    assert "attachment" not in preview.headers.get("Content-Disposition", "")
+    assert "attachment" in download.headers["Content-Disposition"]
+    assert "catatan.pdf" in download.headers["Content-Disposition"]
+
+
+def test_get_material_file_returns_404_when_missing(client, repository):
     response = client.get("/api/materials/999/file")
 
     assert response.status_code == 404
 
 
-def test_delete_material_success(client, monkeypatch):
-    delete = MagicMock(return_value=True)
-    monkeypatch.setattr(materials_service, "delete_material", delete, raising=False)
-
-    response = client.delete("/api/materials/4")
-
-    assert response.status_code == 200
-    delete.assert_called_once_with(4)
-
-
-def test_delete_material_not_found_returns_404(client, monkeypatch):
-    monkeypatch.setattr(
-        materials_service,
-        "delete_material",
-        MagicMock(return_value=False),
-        raising=False,
+def test_delete_material_returns_success_then_not_found(client, repository):
+    repository.create_material(
+        course_label="Basis Data",
+        title="Catatan",
+        creator="Andi",
+        file_name="catatan.pdf",
+        content_type="application/pdf",
+        size_bytes=len(PDF_BYTES),
+        content=PDF_BYTES,
     )
 
-    response = client.delete("/api/materials/999")
+    deleted = client.delete("/api/materials/3")
+    missing = client.delete("/api/materials/3")
 
-    assert response.status_code == 404
+    assert deleted.status_code == 200
+    assert missing.status_code == 404
 
 
 @pytest.mark.parametrize("method", ["put", "patch"])
 def test_materials_have_no_update_endpoint(client, method):
-    """CRD tanpa Update: PUT/PATCH tidak boleh tersedia."""
     response = getattr(client, method)("/api/materials/1", json={"title": "Baru"})
 
     assert response.status_code == 405
+
+
+def test_material_routes_report_missing_repository(app):
+    client = app.test_client()
+
+    response = client.get("/api/materials")
+
+    assert response.status_code == 503
+    assert "repository" in response.get_json()["error"].lower()

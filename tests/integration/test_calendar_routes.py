@@ -1,112 +1,132 @@
-"""Test route reminder (Team B). Service di-mock, tanpa database."""
+"""Calendar route tests using injected in-memory service boundaries."""
 
-from unittest.mock import MagicMock
+from datetime import datetime
 
-from app.services import reminder_service
-
-VALID_SUBSCRIPTION = {
-    "endpoint": "https://push.example.com/abc",
-    "keys": {"p256dh": "key-p256dh", "auth": "key-auth"},
-}
+from app.services.calendar_service import Agenda
+from app.services.time_service import WIB
 
 
-def test_get_vapid_public_key(client):
-    response = client.get("/api/reminders/vapid-public-key")
+class FakeCalendarRepository:
+    def __init__(self) -> None:
+        self.agendas = [
+            Agenda(
+                id="1",
+                title="Lab",
+                kind="KULIAH",
+                start_at=datetime(2030, 5, 20, 10, tzinfo=WIB),
+                class_loc="R-1",
+            )
+        ]
+        self.deleted: list[str] = []
 
-    assert response.status_code == 200
-    assert response.get_json() == {"public_key": "test-public-key"}
+    def list_agendas(self) -> list[Agenda]:
+        return list(self.agendas)
+
+    def create_agenda(self, agenda: Agenda) -> Agenda:
+        created = Agenda(
+            id="2",
+            title=agenda.title,
+            kind=agenda.kind,
+            start_at=agenda.start_at,
+            end_at=agenda.end_at,
+            description=agenda.description,
+            class_loc=agenda.class_loc,
+        )
+        self.agendas.append(created)
+        return created
+
+    def delete_agenda(self, agenda_id: str) -> bool:
+        self.deleted.append(agenda_id)
+        existing = [agenda for agenda in self.agendas if agenda.id == agenda_id]
+        self.agendas = [agenda for agenda in self.agendas if agenda.id != agenda_id]
+        return bool(existing)
 
 
-def test_subscribe_success(client, monkeypatch):
-    save = MagicMock()
-    monkeypatch.setattr(reminder_service, "save_subscription", save, raising=False)
+class FakeReminderRepository:
+    def __init__(self) -> None:
+        self.replaced: tuple[str, list[object]] | None = None
+        self.cancelled: list[str] = []
 
-    response = client.post("/api/reminders/subscribe", json=VALID_SUBSCRIPTION)
+    def replace_pending_reminders(self, agenda_id: str, reminders) -> None:
+        self.replaced = agenda_id, list(reminders)
+
+    def cancel_pending_reminders(self, agenda_id: str) -> None:
+        self.cancelled.append(agenda_id)
+
+    def claim_due_reminders(self, *, now, limit):
+        return []
+
+
+def _configure_repositories(
+    app,
+) -> tuple[FakeCalendarRepository, FakeReminderRepository]:
+    calendar_repository = FakeCalendarRepository()
+    reminder_repository = FakeReminderRepository()
+    app.extensions["calendar_repository"] = calendar_repository
+    app.extensions["reminder_repository"] = reminder_repository
+    return calendar_repository, reminder_repository
+
+
+def test_month_and_day_routes_use_calendar_service(client, app):
+    _configure_repositories(app)
+
+    month = client.get("/api/calendar/month?year=2030&month=5")
+    day = client.get("/api/calendar/day?date=2030-05-20")
+
+    assert month.status_code == 200
+    assert month.get_json()["dates"] == ["2030-05-20"]
+    assert day.status_code == 200
+    assert day.get_json()["agendas"][0]["type"] == "KULIAH"
+    assert day.get_json()["agendas"][0]["start_at"] == "2030-05-20T10:00:00+07:00"
+
+
+def test_create_agenda_schedules_reminders(client, app):
+    calendar_repository, reminder_repository = _configure_repositories(app)
+
+    response = client.post(
+        "/api/calendar/agendas",
+        json={
+            "title": "Project",
+            "type": "TUGAS",
+            "start_at": "2030-05-21T10:00:00",
+        },
+    )
 
     assert response.status_code == 201
-    save.assert_called_once_with(
-        "https://push.example.com/abc", "key-p256dh", "key-auth"
-    )
+    assert response.get_json()["id"] == "2"
+    assert len(calendar_repository.agendas) == 2
+    assert reminder_repository.replaced is not None
+    assert reminder_repository.replaced[0] == "2"
 
 
-def test_subscribe_missing_fields_returns_400(client, monkeypatch):
-    save = MagicMock()
-    monkeypatch.setattr(reminder_service, "save_subscription", save, raising=False)
-
-    response = client.post(
-        "/api/reminders/subscribe",
-        json={"endpoint": "https://push.example.com/abc", "keys": {}},
-    )
-
-    assert response.status_code == 400
-    save.assert_not_called()
-
-
-def test_subscribe_without_json_returns_400(client):
-    response = client.post("/api/reminders/subscribe")
-
-    assert response.status_code == 400
-
-
-def test_unsubscribe_success(client, monkeypatch):
-    remove = MagicMock()
-    monkeypatch.setattr(reminder_service, "remove_subscription", remove, raising=False)
+def test_create_kuliah_requires_location(client, app):
+    _configure_repositories(app)
 
     response = client.post(
-        "/api/reminders/unsubscribe", json={"endpoint": "https://push.example.com/abc"}
+        "/api/calendar/agendas",
+        json={
+            "title": "Lecture",
+            "type": "KULIAH",
+            "start_at": "2030-05-21T10:00:00",
+        },
     )
-
-    assert response.status_code == 200
-    remove.assert_called_once_with("https://push.example.com/abc")
-
-
-def test_unsubscribe_missing_endpoint_returns_400(client):
-    response = client.post("/api/reminders/unsubscribe", json={})
 
     assert response.status_code == 400
+    assert "location" in response.get_json()["error"].lower()
 
 
-def test_cron_without_authorization_returns_401(client, monkeypatch):
-    dispatch = MagicMock()
-    monkeypatch.setattr(
-        reminder_service, "dispatch_due_reminders", dispatch, raising=False
-    )
+def test_delete_agenda_cancels_pending_reminders(client, app):
+    calendar_repository, reminder_repository = _configure_repositories(app)
 
-    response = client.get("/api/reminders/cron/dispatch")
-
-    assert response.status_code == 401
-    dispatch.assert_not_called()
-
-
-def test_cron_with_wrong_secret_returns_401(client):
-    response = client.get(
-        "/api/reminders/cron/dispatch", headers={"Authorization": "Bearer salah"}
-    )
-
-    assert response.status_code == 401
-
-
-def test_cron_rejected_when_secret_not_configured(app, client):
-    app.config["CRON_SECRET"] = ""
-
-    response = client.get(
-        "/api/reminders/cron/dispatch", headers={"Authorization": "Bearer "}
-    )
-
-    assert response.status_code == 401
-
-
-def test_cron_with_valid_secret_dispatches(client, monkeypatch):
-    dispatch = MagicMock(return_value={"sent": 2})
-    monkeypatch.setattr(
-        reminder_service, "dispatch_due_reminders", dispatch, raising=False
-    )
-
-    response = client.get(
-        "/api/reminders/cron/dispatch",
-        headers={"Authorization": "Bearer test-secret"},
-    )
+    response = client.delete("/api/calendar/agendas/1")
 
     assert response.status_code == 200
-    assert response.get_json() == {"sent": 2}
-    dispatch.assert_called_once_with()
+    assert calendar_repository.deleted == ["1"]
+    assert reminder_repository.cancelled == ["1"]
+
+
+def test_calendar_routes_report_missing_repositories(client):
+    response = client.get("/api/calendar/month?year=2030&month=5")
+
+    assert response.status_code == 503
+    assert "repository" in response.get_json()["error"].lower()
