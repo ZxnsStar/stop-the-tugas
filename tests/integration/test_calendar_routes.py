@@ -128,10 +128,6 @@ def test_delete_agenda_cancels_pending_reminders(client, app):
 def test_calendar_routes_report_missing_repositories(client):
     response = client.get("/api/calendar/month?year=2030&month=5")
 
-<<<<<<< HEAD
-    assert response.status_code == 503
-    assert "repository" in response.get_json()["error"].lower()
-=======
     assert response.status_code == 400
 
 
@@ -179,4 +175,3 @@ def test_cron_with_valid_secret_dispatches(client, monkeypatch):
     assert response.status_code == 200
     assert response.get_json() == {"sent": 2}
     dispatch.assert_called_once_with()
->>>>>>> c48d7334d2dc198df493b29d0f9b9f4586c19c6a

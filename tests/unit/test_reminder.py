@@ -3,29 +3,21 @@
 from datetime import date, timedelta
 import importlib.util
 from pathlib import Path
-import sys
 import unittest
 from unittest.mock import AsyncMock, patch
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load_reminder_module():
-    """Memuat modul reminder dari app/routes/reminder.py atau fallback ke root."""
-    candidate_paths = (
-        PROJECT_ROOT / "app" / "routes" / "reminder.py",
-        PROJECT_ROOT / "reminder.py",
-    )
-    for path in candidate_paths:
-        if path.exists():
-            spec = importlib.util.spec_from_file_location("reminder", path)
-            if spec and spec.loader:
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
-                return module
-    raise ModuleNotFoundError("Tidak menemukan modul reminder.py di app/routes maupun root.")
+    """Muat modul reminder PyScript yang menjadi target tes."""
+    path = PROJECT_ROOT / "app" / "static" / "py" / "reminder.py"
+    spec = importlib.util.spec_from_file_location("reminder", path)
+    if spec is None or spec.loader is None:
+        raise ModuleNotFoundError(f"Tidak dapat memuat modul reminder dari {path}.")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 reminder = _load_reminder_module()
@@ -58,6 +50,7 @@ class TestReminderContractAndParsing(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["agenda_id"], 2)
         self.assertEqual(reminder.extract_list_from_payload(None), [])
+        self.assertEqual(reminder.extract_list_from_payload({"agendas": [items[0]]}), [])
 
     def test_extract_error_message_from_error_envelope(self) -> None:
         payload = {
@@ -100,6 +93,12 @@ class TestReminderContractAndParsing(unittest.TestCase):
         )
         self.assertNotIn("expirationTime", body)
 
+    def test_build_subscription_body_requires_all_contract_fields(self) -> None:
+        with self.assertRaisesRegex(ValueError, "endpoint, p256dh, dan auth"):
+            reminder.build_subscription_body(
+                {"endpoint": "https://push.example/subscription"}
+            )
+
     def test_parse_json_safely(self) -> None:
         self.assertEqual(reminder.parse_json_safely('{"data": []}'), {"data": []})
         self.assertEqual(reminder.parse_json_safely("[1, 2, 3]"), {})
@@ -113,12 +112,34 @@ class TestReminderFormattingAndHtml(unittest.TestCase):
         self.assertEqual(start, "07.15")
         self.assertEqual(reminder.half_hour_before(start), "06.45")
 
+    def test_datetime_with_non_wib_offset_is_converted_to_wib(self) -> None:
+        item = {"start_dttm": "2026-12-10T00:15:00+09:00"}
+
+        self.assertEqual(reminder.extract_time_wib(item), "22.15")
+        self.assertEqual(
+            reminder.extract_date_wib(
+                {"deadline_dttm": "2026-12-10T00:15:00+09:00"}
+            ),
+            date(2026, 12, 9),
+        )
+
+    def test_today_wib_uses_wib_calendar_date(self) -> None:
+        now = reminder.datetime.fromisoformat("2026-12-10T00:15:00+09:00")
+
+        self.assertEqual(reminder.today_wib(now), date(2026, 12, 9))
+        with self.assertRaisesRegex(ValueError, "timezone"):
+            reminder.today_wib(reminder.datetime(2026, 12, 10))
+
     def test_invalid_time_falls_back_cleanly(self) -> None:
         self.assertEqual(
             reminder.extract_time_wib({"start_dttm": "2026-12-10T99:99:00+07:00"}),
-            "00.00",
+            "--.--",
         )
-        self.assertEqual(reminder.half_hour_before("25.90"), "00.00")
+        self.assertEqual(
+            reminder.extract_time_wib({"start_dttm": "2026-12-10T07:15:00"}),
+            "--.--",
+        )
+        self.assertEqual(reminder.half_hour_before("25.90"), "--.--")
         self.assertEqual(reminder.half_hour_before("00.15"), "23.45")
 
     def test_partition_and_render_agendas(self) -> None:
@@ -185,21 +206,32 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
         reminder.state.update(self._orig_state)
 
     async def test_load_agendas_fetches_today_and_tomorrow(self) -> None:
-        today = date.today()
+        today = date(2026, 12, 1)
         tomorrow = today + timedelta(days=1)
 
         async def fake_fetch(url: str, method: str = "GET", payload: object = None):
             if f"date={today.isoformat()}" in url:
                 return 200, {
-                    "data": [{"agenda_id": 1, "agenda_typ": "TUGAS", "title": "Tugas 1"}]
+                    "data": [
+                        {"agenda_id": 1, "agenda_typ": "TUGAS", "title": "Tugas 1"}
+                    ],
+                    "timezone": "Asia/Jakarta",
                 }
             if f"date={tomorrow.isoformat()}" in url:
                 return 200, {
-                    "data": [{"agenda_id": 2, "agenda_typ": "KULIAH", "title": "Kuliah 1"}]
+                    "data": [
+                        {
+                            "agenda_id": 2,
+                            "agenda_typ": "KULIAH",
+                            "title": "Kuliah 1",
+                        }
+                    ],
+                    "timezone": "Asia/Jakarta",
                 }
             return 404, {}
 
         with (
+            patch.object(reminder, "today_wib", return_value=today),
             patch.object(reminder, "_fetch_json", side_effect=fake_fetch),
             patch.object(reminder, "render_agendas") as mock_render,
         ):
@@ -208,6 +240,29 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(reminder.state["today_agendas"]), 1)
         self.assertEqual(len(reminder.state["tomorrow_agendas"]), 1)
         mock_render.assert_called_once()
+
+    async def test_load_agendas_reports_api_errors_without_clearing_cached_data(
+        self,
+    ) -> None:
+        today = date(2026, 12, 1)
+        reminder.state["today_agendas"] = [{"agenda_id": 9, "title": "Cached"}]
+
+        async def fake_fetch(url: str, method: str = "GET", payload: object = None):
+            if f"date={today.isoformat()}" in url:
+                return 503, {"error": {"message": "Adapter tidak tersedia"}}
+            return 200, {"data": [], "timezone": "Asia/Jakarta"}
+
+        with (
+            patch.object(reminder, "today_wib", return_value=today),
+            patch.object(reminder, "_fetch_json", side_effect=fake_fetch),
+            patch.object(reminder, "render_agendas"),
+            patch.object(reminder, "show_toast") as mock_toast,
+        ):
+            await reminder.load_agendas()
+
+        self.assertEqual(reminder.state["today_agendas"][0]["title"], "Cached")
+        mock_toast.assert_called_once()
+        self.assertIn("Adapter tidak tersedia", mock_toast.call_args.args[0])
 
     async def test_enable_notifications_success_puts_subscription(self) -> None:
         class DummySub:
@@ -239,6 +294,11 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(
                 reminder,
+                "_runtime_modules",
+                return_value=(None, lambda value: value, None, None),
+            ),
+            patch.object(
+                reminder,
                 "_request_notification_permission",
                 new=AsyncMock(return_value="granted"),
             ),
@@ -253,7 +313,6 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
             patch.object(reminder, "render_bell"),
             patch.object(reminder, "render_agendas"),
             patch.object(reminder, "show_toast"),
-            patch("pyodide.ffi.to_js", side_effect=lambda x: x, create=True),
         ):
             await reminder.enable_notifications()
 
@@ -275,6 +334,7 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
     async def test_disable_notifications_deletes_subscription(self) -> None:
         class DummySub:
             endpoint = "https://push.example/endpoint-1"
+            unsubscribe = AsyncMock(return_value=True)
 
         reminder.state["subscription"] = DummySub()
         reminder.state["notif_on"] = True
@@ -300,6 +360,35 @@ class TestReminderAsyncFlows(unittest.IsolatedAsyncioTestCase):
             {"endpoint": "https://push.example/endpoint-1"},
         )
         mock_storage.assert_called_once_with(False)
+        DummySub.unsubscribe.assert_awaited_once()
+
+    async def test_disable_notifications_keeps_state_when_api_delete_fails(self) -> None:
+        class DummySub:
+            endpoint = "https://push.example/endpoint-1"
+            unsubscribe = AsyncMock(return_value=True)
+
+        subscription = DummySub()
+        reminder.state["subscription"] = subscription
+        reminder.state["notif_on"] = True
+
+        with (
+            patch.object(
+                reminder,
+                "_fetch_json",
+                new=AsyncMock(return_value=(503, {"error": {"message": "Unavailable"}})),
+            ),
+            patch.object(reminder, "_set_notif_storage") as mock_storage,
+            patch.object(reminder, "render_bell"),
+            patch.object(reminder, "render_agendas"),
+            patch.object(reminder, "show_toast") as mock_toast,
+        ):
+            await reminder.disable_notifications()
+
+        self.assertTrue(reminder.state["notif_on"])
+        self.assertIs(reminder.state["subscription"], subscription)
+        subscription.unsubscribe.assert_not_awaited()
+        mock_storage.assert_not_called()
+        mock_toast.assert_called_once()
 
 
 if __name__ == "__main__":

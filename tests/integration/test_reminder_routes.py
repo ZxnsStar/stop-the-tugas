@@ -1,117 +1,103 @@
-"""Test route reminder (Team B). Service di-mock, tanpa database."""
-
-from unittest.mock import MagicMock
-
-from app.services import reminder_service
-
-VALID_SUBSCRIPTION = {
-    "endpoint": "https://push.example.com/abc",
-    "keys": {"p256dh": "key-p256dh", "auth": "key-auth"},
-}
+"""Contract tests for reminder and Web Push endpoints."""
 
 
-def test_get_vapid_public_key(client):
-    response = client.get("/api/reminders/vapid-public-key")
+def test_get_vapid_public_key(client, monkeypatch):
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", "test-public-key")
+
+    response = client.get("/api/v1/reminders/vapid-public-key")
 
     assert response.status_code == 200
-    assert response.get_json() == {"public_key": "test-public-key"}
+    assert response.get_json() == {"data": {"public_key": "test-public-key"}}
 
 
-def test_subscribe_success(client, monkeypatch):
-    save = MagicMock()
-    monkeypatch.setattr(reminder_service, "save_subscription", save, raising=False)
+def test_get_vapid_public_key_without_configuration_returns_503(
+    client, monkeypatch
+):
+    monkeypatch.delenv("VAPID_PUBLIC_KEY", raising=False)
 
-    response = client.post("/api/reminders/subscribe", json=VALID_SUBSCRIPTION)
+    response = client.get("/api/v1/reminders/vapid-public-key")
 
-    assert response.status_code == 201
-    save.assert_called_once_with(
-        "https://push.example.com/abc", "key-p256dh", "key-auth"
+    assert response.status_code == 503
+    assert response.get_json()["error"]["code"] == "service_unavailable"
+
+
+def test_save_subscription_without_required_fields_returns_400(client):
+    response = client.put(
+        "/api/v1/reminders/subscriptions",
+        json={"endpoint": "https://push.example/subscription"},
     )
 
+    assert response.status_code == 400
+    assert response.get_json()["error"]["code"] == "validation_error"
 
-def test_subscribe_missing_fields_returns_400(client, monkeypatch):
-    save = MagicMock()
-    monkeypatch.setattr(reminder_service, "save_subscription", save, raising=False)
+
+def test_delete_subscription(client, services):
+    deleted_endpoints = []
+    services.delete_subscription = deleted_endpoints.append
+
+    response = client.delete(
+        "/api/v1/reminders/subscriptions",
+        json={"endpoint": "https://push.example/subscription"},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json() == {"data": {"deleted": True}}
+    assert deleted_endpoints == ["https://push.example/subscription"]
+
+
+def test_delete_subscription_missing_endpoint_returns_400(client, services):
+    deleted_endpoints = []
+    services.delete_subscription = deleted_endpoints.append
+
+    response = client.delete("/api/v1/reminders/subscriptions", json={})
+
+    assert response.status_code == 400
+    assert response.get_json()["error"]["code"] == "validation_error"
+    assert deleted_endpoints == []
+
+
+def test_dispatch_without_authorization_returns_401(client, services, monkeypatch):
+    monkeypatch.delenv("CRON_SECRET", raising=False)
+    dispatch_calls = []
+    services.dispatch_reminders = lambda: dispatch_calls.append(True)
+
+    response = client.post("/api/v1/reminders/dispatch")
+
+    assert response.status_code == 401
+    assert response.get_json()["error"]["code"] == "unauthorized"
+    assert dispatch_calls == []
+
+
+def test_dispatch_with_invalid_token_returns_401(client, services, monkeypatch):
+    monkeypatch.setenv("CRON_SECRET", "test-cron-secret")
+    dispatch_calls = []
+    services.dispatch_reminders = lambda: dispatch_calls.append(True)
 
     response = client.post(
-        "/api/reminders/subscribe",
-        json={"endpoint": "https://push.example.com/abc", "keys": {}},
+        "/api/v1/reminders/dispatch",
+        headers={"Authorization": "Bearer invalid-token"},
     )
 
-    assert response.status_code == 400
-    save.assert_not_called()
+    assert response.status_code == 401
+    assert response.get_json()["error"]["code"] == "unauthorized"
+    assert dispatch_calls == []
 
 
-def test_subscribe_without_json_returns_400(client):
-    response = client.post("/api/reminders/subscribe")
+def test_dispatch_with_valid_token_returns_summary(client, services, monkeypatch):
+    monkeypatch.setenv("CRON_SECRET", "test-cron-secret")
+    summary = {"claimed": 12, "sent": 11, "failed": 1}
+    dispatch_calls = []
 
-    assert response.status_code == 400
+    def dispatch():
+        dispatch_calls.append(True)
+        return summary
 
-
-def test_unsubscribe_success(client, monkeypatch):
-    remove = MagicMock()
-    monkeypatch.setattr(reminder_service, "remove_subscription", remove, raising=False)
-
+    services.dispatch_reminders = dispatch
     response = client.post(
-        "/api/reminders/unsubscribe", json={"endpoint": "https://push.example.com/abc"}
+        "/api/v1/reminders/dispatch",
+        headers={"Authorization": "Bearer test-cron-secret"},
     )
 
     assert response.status_code == 200
-<<<<<<< HEAD
-    remove.assert_called_once_with("https://push.example.com/abc")
-
-
-def test_unsubscribe_missing_endpoint_returns_400(client):
-    response = client.post("/api/reminders/unsubscribe", json={})
-
-    assert response.status_code == 400
-
-
-def test_cron_without_authorization_returns_401(client, monkeypatch):
-    dispatch = MagicMock()
-    monkeypatch.setattr(
-        reminder_service, "dispatch_due_reminders", dispatch, raising=False
-    )
-
-    response = client.get("/api/reminders/cron/dispatch")
-
-    assert response.status_code == 401
-    dispatch.assert_not_called()
-
-
-def test_cron_with_wrong_secret_returns_401(client):
-    response = client.get(
-        "/api/reminders/cron/dispatch", headers={"Authorization": "Bearer salah"}
-    )
-
-    assert response.status_code == 401
-
-
-def test_cron_rejected_when_secret_not_configured(app, client):
-    app.config["CRON_SECRET"] = ""
-
-    response = client.get(
-        "/api/reminders/cron/dispatch", headers={"Authorization": "Bearer "}
-    )
-
-    assert response.status_code == 401
-
-
-def test_cron_with_valid_secret_dispatches(client, monkeypatch):
-    dispatch = MagicMock(return_value={"sent": 2})
-    monkeypatch.setattr(
-        reminder_service, "dispatch_due_reminders", dispatch, raising=False
-    )
-
-    response = client.get(
-        "/api/reminders/cron/dispatch",
-        headers={"Authorization": "Bearer test-secret"},
-    )
-
-    assert response.status_code == 200
-    assert response.get_json() == {"sent": 2}
-    dispatch.assert_called_once_with()
-=======
     assert response.get_json() == {"data": summary}
-    dispatch.assert_called_once_with()
->>>>>>> c48d7334d2dc198df493b29d0f9b9f4586c19c6a
+    assert dispatch_calls == [True]

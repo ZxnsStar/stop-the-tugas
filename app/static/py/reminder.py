@@ -3,8 +3,9 @@
 import asyncio
 import html
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 DAYS_ID = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
 MONTHS_ID = [
@@ -24,6 +25,7 @@ MONTHS_ID = [
 STORAGE_KEY = "stop_the_tugas_notif_active_v1"
 SW_CANDIDATES = ("/sw.js", "/static/js/sw.js")
 API_BASE = "/api/v1"
+WIB = ZoneInfo("Asia/Jakarta")
 
 state: dict[str, Any] = {
     "notif_on": False,
@@ -56,35 +58,59 @@ def build_subscriptions_url(base_url: str = API_BASE) -> str:
     return f"{base_url.rstrip('/')}/reminders/subscriptions"
 
 
+def today_wib(now: datetime | None = None) -> date:
+    if now is None:
+        return datetime.now(WIB).date()
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("Datetime harus memiliki timezone.")
+    return now.astimezone(WIB).date()
+
+
+def _parse_datetime_wib(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(WIB)
+
+
+def extract_date_wib(item: dict[str, Any]) -> date | None:
+    raw = str(item.get("deadline_dttm") or item.get("deadline") or "").strip()
+    parsed = _parse_datetime_wib(raw)
+    if parsed is not None:
+        return parsed.date()
+    if len(raw) == 10:
+        try:
+            return date.fromisoformat(raw)
+        except ValueError:
+            pass
+    return None
+
+
 def build_subscription_body(raw_sub: dict[str, Any]) -> dict[str, str]:
     keys = raw_sub.get("keys") if isinstance(raw_sub.get("keys"), dict) else {}
-    return {
+    body = {
         "endpoint": str(raw_sub.get("endpoint") or "").strip(),
         "p256dh": str(raw_sub.get("p256dh") or keys.get("p256dh") or "").strip(),
         "auth": str(raw_sub.get("auth") or keys.get("auth") or "").strip(),
     }
+    if not all(body.values()):
+        raise ValueError("Subscription harus memiliki endpoint, p256dh, dan auth.")
+    return body
 
 
 def extract_list_from_payload(payload: Any) -> list[dict[str, Any]]:
-    if isinstance(payload, list):
-        return [x for x in payload if isinstance(x, dict)]
     if not isinstance(payload, dict):
         return []
 
-    data_val = payload.get("data")
-    if isinstance(data_val, list):
-        return [x for x in data_val if isinstance(x, dict)]
-    if isinstance(data_val, dict):
-        for nested_key in ("agendas", "items", "list", "results"):
-            nested = data_val.get(nested_key)
-            if isinstance(nested, list):
-                return [x for x in nested if isinstance(x, dict)]
-
-    for fallback_key in ("agendas", "items", "results"):
-        val = payload.get(fallback_key)
-        if isinstance(val, list):
-            return [x for x in val if isinstance(x, dict)]
-    return []
+    data = payload.get("data")
+    if not isinstance(data, list):
+        return []
+    return [item for item in data if isinstance(item, dict)]
 
 
 def extract_error_message(payload: Any, fallback: str) -> str:
@@ -130,45 +156,33 @@ def parse_json_safely(raw_text: str) -> dict[str, Any]:
 def _normalize_hhmm(candidate: str) -> str | None:
     cleaned = candidate.strip().replace(".", ":")
     parts = cleaned.split(":")
-    if len(parts) < 2:
+    if len(parts) != 2 or not all(part.isdecimal() for part in parts):
         return None
-    try:
-        hour = int(parts[0])
-        minute = int(parts[1][:2])
-    except (TypeError, ValueError):
-        return None
+    hour = int(parts[0])
+    minute = int(parts[1])
     if not (0 <= hour <= 23 and 0 <= minute <= 59):
         return None
     return f"{hour:02d}.{minute:02d}"
 
 
 def extract_time_wib(item: dict[str, Any]) -> str:
-    raw = str(
-        item.get("start_dttm")
-        or item.get("deadline_dttm")
-        or item.get("start_at")
-        or item.get("deadline")
-        or ""
-    ).strip()
-
-    for sep in ("T", " "):
-        if sep in raw:
-            normalized = _normalize_hhmm(raw.split(sep, 1)[1][:5])
-            if normalized is not None:
-                return normalized
+    for key in ("start_dttm", "deadline_dttm", "start_at", "deadline"):
+        parsed = _parse_datetime_wib(item.get(key))
+        if parsed is not None:
+            return parsed.strftime("%H.%M")
 
     fallback_time = str(item.get("time") or "").strip()
     if fallback_time:
         normalized = _normalize_hhmm(fallback_time[:5])
         if normalized is not None:
             return normalized
-    return "00.00"
+    return "--.--"
 
 
 def half_hour_before(hhmm: str) -> str:
     normalized = _normalize_hhmm(str(hhmm or ""))
     if normalized is None:
-        return "00.00"
+        return "--.--"
     hour_str, minute_str = normalized.split(".")
     total = (int(hour_str) * 60 + int(minute_str) - 30) % (24 * 60)
     return f"{total // 60:02d}.{total % 60:02d}"
@@ -202,10 +216,11 @@ def build_summary_html(tomorrow_classes: list[dict[str, Any]]) -> str:
     header = "<b>Ringkasan kuliah besok dikirim pukul 19.00 WIB</b>"
     if not tomorrow_classes:
         return f"{header}Tidak ada jadwal kuliah besok."
-    names = [
-        f"{esc(item.get('title') or 'Kuliah')} ({extract_time_wib(item)} WIB)"
-        for item in tomorrow_classes
-    ]
+    names = []
+    for item in tomorrow_classes:
+        time = extract_time_wib(item)
+        time_label = f"{time} WIB" if time != "--.--" else "waktu tidak tersedia"
+        names.append(f"{esc(item.get('title') or 'Kuliah')} ({time_label})")
     return f"{header}" + ", ".join(names)
 
 
@@ -217,18 +232,13 @@ def build_tasks_html(task_items: list[dict[str, Any]], today: date) -> str:
     for item in task_items:
         title = esc(item.get("title") or "Tugas")
         course = esc(item.get("course_name") or item.get("course_code") or "Mata kuliah")
-        deadline_raw = str(item.get("deadline_dttm") or item.get("deadline") or "").strip()
-        deadline_date = deadline_raw[:10]
+        deadline_date = extract_date_wib(item)
         badge = "Tugas"
         meta_date = ""
-        if len(deadline_date) == 10:
-            try:
-                parsed_date = date.fromisoformat(deadline_date)
-                days = (parsed_date - today).days
-                badge = f"H-{max(0, days)}"
-                meta_date = f" &middot; {esc(deadline_date)}"
-            except ValueError:
-                pass
+        if deadline_date is not None:
+            days = (deadline_date - today).days
+            badge = f"H-{max(0, days)}"
+            meta_date = f" &middot; {esc(deadline_date.isoformat())}"
         rows.append(
             '<div class="rw"><div class="grow">'
             f"<b>{title}</b><div class=\"t\">{course}{meta_date}</div>"
@@ -246,13 +256,19 @@ def build_classes_html(class_items: list[tuple[str, dict[str, Any]]]) -> str:
     for day_label, item in class_items:
         title = esc(item.get("title") or "Kuliah")
         start = extract_time_wib(item)
+        start_label = f"{start} WIB" if start != "--.--" else "Waktu tidak tersedia"
         loc = esc(item.get("class_loc") or item.get("room") or "-")
         reminder = half_hour_before(start)
+        reminder_label = (
+            f"Diingatkan {reminder}"
+            if reminder != "--.--"
+            else "Waktu tidak tersedia"
+        )
         rows.append(
             '<div class="rw"><div class="grow">'
-            f"<b>{title}</b><div class=\"t\">{esc(day_label)} &middot; {start} WIB &middot; {loc}</div>"
+            f"<b>{title}</b><div class=\"t\">{esc(day_label)} &middot; {start_label} &middot; {loc}</div>"
             "</div>"
-            f'<span class="badge kul">Diingatkan {reminder}</span></div>'
+            f'<span class="badge kul">{reminder_label}</span></div>'
         )
     return "".join(rows)
 
@@ -270,11 +286,8 @@ def _runtime_modules() -> tuple[Any, Any, Any, Any]:
 
 
 def _set_notif_storage(enabled: bool) -> None:
-    try:
-        _, _, _, window = _runtime_modules()
-        window.localStorage.setItem(STORAGE_KEY, "true" if enabled else "false")
-    except Exception:
-        pass
+    _, _, _, window = _runtime_modules()
+    window.localStorage.setItem(STORAGE_KEY, "true" if enabled else "false")
 
 
 def _track_proxy(proxy: Any) -> Any:
@@ -359,7 +372,7 @@ def render_bell() -> None:
 
 def render_agendas() -> None:
     _, _, document, _ = _runtime_modules()
-    today = date.today()
+    today = today_wib()
     task_items, class_items = partition_agendas(
         state["today_agendas"],
         state["tomorrow_agendas"],
@@ -384,14 +397,34 @@ def render_agendas() -> None:
 
 
 async def load_agendas() -> None:
-    today = date.today()
+    today = today_wib()
     tomorrow = today + timedelta(days=1)
+    errors = []
     for target, key in ((today, "today_agendas"), (tomorrow, "tomorrow_agendas")):
         try:
             status, data = await _fetch_json(build_calendar_day_url(target))
-            state[key] = extract_list_from_payload(data) if status == 200 else []
-        except Exception:
-            state[key] = []
+        except Exception as exc:
+            errors.append(f"{target.isoformat()}: {exc}")
+            continue
+
+        if status != 200:
+            errors.append(
+                f"{target.isoformat()}: "
+                f"{extract_error_message(data, 'Gagal memuat agenda.')}"
+            )
+            continue
+        if (
+            not isinstance(data, dict)
+            or not isinstance(data.get("data"), list)
+            or data.get("timezone") != "Asia/Jakarta"
+            or any(not isinstance(item, dict) for item in data["data"])
+        ):
+            errors.append(f"{target.isoformat()}: Format response agenda tidak valid.")
+            continue
+        state[key] = data["data"]
+
+    if errors:
+        show_toast("Gagal memuat agenda. " + " ".join(errors), True)
     render_agendas()
 
 
@@ -480,7 +513,10 @@ async def enable_notifications() -> None:
         "PUT",
         body,
     )
-    if sub_status not in (200, 201):
+    if (
+        sub_status not in (200, 201)
+        or not isinstance(response.get("data"), dict)
+    ):
         show_toast(
             extract_error_message(response, "Gagal menyimpan subscription"),
             True,
@@ -496,41 +532,58 @@ async def enable_notifications() -> None:
 
 
 async def disable_notifications() -> None:
-    endpoint = ""
-    if state["subscription"] is not None:
-        endpoint = str(getattr(state["subscription"], "endpoint", "") or "")
-    else:
+    subscription = state["subscription"]
+    if subscription is None:
         try:
             _, _, _, window = _runtime_modules()
             sw_container = getattr(window.navigator, "serviceWorker", None)
-            if sw_container is not None:
-                registration = await sw_container.ready
-                subscription = await registration.pushManager.getSubscription()
-                if subscription:
-                    endpoint = str(getattr(subscription, "endpoint", "") or "")
-                    await subscription.unsubscribe()
-        except Exception:
-            endpoint = ""
-
-    if endpoint:
-        status, response = await _fetch_json(
-            build_subscriptions_url(),
-            "DELETE",
-            {"endpoint": endpoint},
-        )
-        if status not in (200, 204, 404):
-            show_toast(
-                extract_error_message(response, "Gagal menonaktifkan subscription"),
-                True,
-            )
+            if sw_container is None:
+                raise RuntimeError("Service Worker tidak tersedia.")
+            registration = await sw_container.ready
+            subscription = await registration.pushManager.getSubscription()
+        except Exception as exc:
+            show_toast(f"Gagal memeriksa subscription browser: {exc}", True)
             return
+
+    endpoint = str(getattr(subscription, "endpoint", "") or "")
+    if not endpoint:
+        show_toast("Endpoint subscription tidak tersedia.", True)
+        return
+
+    status, response = await _fetch_json(
+        build_subscriptions_url(),
+        "DELETE",
+        {"endpoint": endpoint},
+    )
+    if (
+        status != 200
+        or not isinstance(response.get("data"), dict)
+        or response["data"].get("deleted") is not True
+    ):
+        show_toast(
+            extract_error_message(response, "Gagal menonaktifkan subscription"),
+            True,
+        )
+        return
+
+    unsubscribe_error = None
+    try:
+        await subscription.unsubscribe()
+    except Exception as exc:
+        unsubscribe_error = exc
 
     state["subscription"] = None
     state["notif_on"] = False
     _set_notif_storage(False)
     render_bell()
     render_agendas()
-    show_toast("Notifikasi dinonaktifkan")
+    if unsubscribe_error is not None:
+        show_toast(
+            f"Subscription server dihapus, tetapi browser gagal menonaktifkannya: {unsubscribe_error}",
+            True,
+        )
+    else:
+        show_toast("Notifikasi dinonaktifkan")
 
 
 async def on_toggle(_event: Any) -> None:
@@ -554,11 +607,12 @@ async def init_page() -> None:
     create_proxy, _, document, window = _runtime_modules()
     today_el = document.getElementById("today")
     if today_el:
-        today_el.textContent = f"{format_today_id(date.today())} · waktu WIB"
+        today_el.textContent = f"{format_today_id(today_wib())} · waktu WIB"
     try:
         state["notif_on"] = window.localStorage.getItem(STORAGE_KEY) == "true"
-    except Exception:
+    except Exception as exc:
         state["notif_on"] = False
+        show_toast(f"Preferensi notifikasi tidak dapat dibaca: {exc}", True)
 
     render_bell()
 
