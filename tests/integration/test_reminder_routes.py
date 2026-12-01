@@ -1,8 +1,8 @@
 """Contract tests for reminder and Web Push endpoints."""
 
 
-def test_get_vapid_public_key(client, monkeypatch):
-    monkeypatch.setenv("VAPID_PUBLIC_KEY", "test-public-key")
+def test_get_vapid_public_key(client, app):
+    app.config["VAPID_PUBLIC_KEY"] = "test-public-key"
 
     response = client.get("/api/v1/reminders/vapid-public-key")
 
@@ -10,10 +10,8 @@ def test_get_vapid_public_key(client, monkeypatch):
     assert response.get_json() == {"data": {"public_key": "test-public-key"}}
 
 
-def test_get_vapid_public_key_without_configuration_returns_503(
-    client, monkeypatch
-):
-    monkeypatch.delenv("VAPID_PUBLIC_KEY", raising=False)
+def test_get_vapid_public_key_without_configuration_returns_503(client, app):
+    app.config["VAPID_PUBLIC_KEY"] = ""
 
     response = client.get("/api/v1/reminders/vapid-public-key")
 
@@ -56,8 +54,8 @@ def test_delete_subscription_missing_endpoint_returns_400(client, services):
     assert deleted_endpoints == []
 
 
-def test_dispatch_without_authorization_returns_401(client, services, monkeypatch):
-    monkeypatch.delenv("CRON_SECRET", raising=False)
+def test_dispatch_without_authorization_returns_401(client, app, services):
+    app.config["CRON_SECRET"] = ""
     dispatch_calls = []
     services.dispatch_reminders = lambda: dispatch_calls.append(True)
 
@@ -68,8 +66,8 @@ def test_dispatch_without_authorization_returns_401(client, services, monkeypatc
     assert dispatch_calls == []
 
 
-def test_dispatch_with_invalid_token_returns_401(client, services, monkeypatch):
-    monkeypatch.setenv("CRON_SECRET", "test-cron-secret")
+def test_dispatch_with_invalid_token_returns_401(client, app, services):
+    app.config["CRON_SECRET"] = "test-cron-secret"
     dispatch_calls = []
     services.dispatch_reminders = lambda: dispatch_calls.append(True)
 
@@ -83,8 +81,8 @@ def test_dispatch_with_invalid_token_returns_401(client, services, monkeypatch):
     assert dispatch_calls == []
 
 
-def test_dispatch_with_valid_token_returns_summary(client, services, monkeypatch):
-    monkeypatch.setenv("CRON_SECRET", "test-cron-secret")
+def test_dispatch_with_valid_token_returns_summary(client, app, services):
+    app.config["CRON_SECRET"] = "test-cron-secret"
     summary = {"claimed": 12, "sent": 11, "failed": 1}
     dispatch_calls = []
 

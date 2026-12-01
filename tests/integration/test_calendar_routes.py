@@ -130,7 +130,7 @@ def test_delete_agenda_cancels_pending_reminders(client, app):
 def test_calendar_routes_report_missing_repositories(client):
     response = client.get("/api/calendar/month?year=2030&month=5")
 
-    assert response.status_code == 400
+    assert response.status_code == 503
 
 
 def test_cron_without_authorization_returns_401(client, monkeypatch):
@@ -163,11 +163,13 @@ def test_cron_rejected_when_secret_not_configured(app, client):
     assert response.status_code == 401
 
 
-def test_cron_with_valid_secret_dispatches(client, monkeypatch):
+def test_cron_with_valid_secret_dispatches(client, app, monkeypatch):
     dispatch = MagicMock(return_value={"sent": 2})
     monkeypatch.setattr(
         reminder_service, "dispatch_due_reminders", dispatch, raising=False
     )
+    operations = object()
+    app.extensions["reminder_operations"] = operations
 
     response = client.get(
         "/api/reminders/cron/dispatch",
@@ -176,4 +178,4 @@ def test_cron_with_valid_secret_dispatches(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.get_json() == {"sent": 2}
-    dispatch.assert_called_once_with()
+    dispatch.assert_called_once_with(operations)
