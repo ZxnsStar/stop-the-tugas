@@ -1,7 +1,14 @@
 /* Service Worker (sw.js) untuk Web Push dengan validasi URL tujuan internal */
 
 const DEFAULT_TARGET_PATH = "/pengingat";
-const ALLOWED_PATH_PREFIXES = ["/pengingat", "/reminder", "/kalender", "/calendar", "/materi", "/materials"];
+const ALLOWED_PATH_PREFIXES = [
+  "/pengingat",
+  "/reminder",
+  "/kalender",
+  "/calendar",
+  "/materi",
+  "/materials",
+];
 
 function sanitizeInternalPath(rawUrl) {
   if (typeof rawUrl !== "string") {
@@ -36,6 +43,46 @@ function sanitizeInternalPath(rawUrl) {
   }
 }
 
+function parsePushData(eventData, fallback) {
+  if (!eventData) {
+    return { ...fallback };
+  }
+
+  try {
+    const parsed = eventData.json();
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return {
+        title:
+          typeof parsed.title === "string" && parsed.title.trim()
+            ? parsed.title.trim()
+            : fallback.title,
+        body:
+          typeof parsed.body === "string" && parsed.body.trim()
+            ? parsed.body.trim()
+            : fallback.body,
+        url: sanitizeInternalPath(parsed.url),
+        tag:
+          typeof parsed.tag === "string" && parsed.tag.trim()
+            ? parsed.tag.trim()
+            : fallback.tag,
+      };
+    }
+  } catch (_) {
+    // Fallback ke teks biasa jika payload bukan JSON object
+  }
+
+  const next = { ...fallback };
+  try {
+    const txt = eventData.text();
+    if (typeof txt === "string" && txt.trim()) {
+      next.body = txt.trim();
+    }
+  } catch (_) {
+    // Abaikan jika body tidak bisa dibaca sebagai teks
+  }
+  return next;
+}
+
 self.addEventListener("push", (event) => {
   const fallback = {
     title: "Stop The Tugas",
@@ -44,23 +91,7 @@ self.addEventListener("push", (event) => {
     tag: "stop-the-tugas-reminder",
   };
 
-  let payload = { ...fallback };
-  if (event.data) {
-    try {
-      const parsed = event.data.json();
-      payload = {
-        title: typeof parsed.title === "string" && parsed.title.trim() ? parsed.title : fallback.title,
-        body: typeof parsed.body === "string" && parsed.body.trim() ? parsed.body : fallback.body,
-        url: sanitizeInternalPath(parsed.url),
-        tag: typeof parsed.tag === "string" && parsed.tag.trim() ? parsed.tag : fallback.tag,
-      };
-    } catch (_) {
-      const txt = event.data.text();
-      if (txt && txt.trim()) {
-        payload.body = txt;
-      }
-    }
-  }
+  const payload = parsePushData(event.data, fallback);
 
   event.waitUntil(
     self.registration.showNotification(payload.title, {
@@ -68,7 +99,7 @@ self.addEventListener("push", (event) => {
       tag: payload.tag,
       renotify: true,
       data: {
-        url: sanitizeInternalPath(payload.url),
+        url: payload.url,
       },
     })
   );
@@ -78,7 +109,12 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
   const rawData = event.notification.data;
-  const rawUrl = typeof rawData === "string" ? rawData : rawData && rawData.url;
+  const rawUrl =
+    typeof rawData === "string"
+      ? rawData
+      : rawData && typeof rawData === "object"
+        ? rawData.url
+        : "";
   const safeTargetUrl = sanitizeInternalPath(rawUrl);
 
   event.waitUntil(
