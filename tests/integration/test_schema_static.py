@@ -149,6 +149,8 @@ def test_material_only_accepts_pdf_up_to_10_mb() -> None:
     joined = " ".join(CONSTRAINTS["material"])
     assert "file_sz > 0" in joined
     assert "file_sz <= 10485760" in joined  # 10 * 1024 * 1024
+    assert COLUMNS["material"]["file_pth"].startswith("TEXT")
+    assert "file_data" not in COLUMNS["material"]
     assert "mime_type = 'application/pdf'" in joined
 
 

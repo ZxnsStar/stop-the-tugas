@@ -198,3 +198,15 @@ def test_delete_material_not_found(client, services):
     response = client.delete("/api/v1/materials/999")
 
     assert response.status_code == 404
+    assert response.get_json()["error"]["code"] == "not_found"
+
+
+def test_versioned_api_errors_use_contract_envelopes(client):
+    invalid_id = client.get("/api/v1/materials/not-an-integer")
+    invalid_method = client.put("/api/v1/courses")
+
+    assert invalid_id.status_code == 404
+    assert invalid_id.get_json()["error"]["code"] == "not_found"
+    assert invalid_method.status_code == 405
+    assert invalid_method.get_json()["error"]["code"] == "method_not_allowed"
+    assert invalid_method.headers["Allow"]

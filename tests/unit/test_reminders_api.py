@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 
-def test_vapid_public_key(client, monkeypatch):
-    monkeypatch.setenv("VAPID_PUBLIC_KEY", "test-public-key")
+def test_vapid_public_key(client, app):
+    app.config["VAPID_PUBLIC_KEY"] = "test-public-key"
 
     response = client.get("/api/v1/reminders/vapid-public-key")
 
@@ -10,7 +10,8 @@ def test_vapid_public_key(client, monkeypatch):
     assert response.get_json() == {"data": {"public_key": "test-public-key"}}
 
 
-def test_vapid_public_key_unavailable(client, monkeypatch):
+def test_vapid_public_key_unavailable(client, app, monkeypatch):
+    app.config["VAPID_PUBLIC_KEY"] = ""
     monkeypatch.delenv("VAPID_PUBLIC_KEY", raising=False)
 
     response = client.get("/api/v1/reminders/vapid-public-key")
@@ -70,8 +71,8 @@ def test_delete_subscription(client, services):
     assert response.get_json() == {"data": {"deleted": True}}
 
 
-def test_dispatch_requires_valid_cron_token(client, monkeypatch):
-    monkeypatch.setenv("CRON_SECRET", "secret")
+def test_dispatch_requires_valid_cron_token(client, app):
+    app.config["CRON_SECRET"] = "secret"
 
     response = client.post("/api/v1/reminders/dispatch")
 
@@ -79,8 +80,8 @@ def test_dispatch_requires_valid_cron_token(client, monkeypatch):
     assert response.get_json()["error"]["code"] == "unauthorized"
 
 
-def test_dispatch_success(client, services, monkeypatch):
-    monkeypatch.setenv("CRON_SECRET", "secret")
+def test_dispatch_success(client, app, services):
+    app.config["CRON_SECRET"] = "secret"
     services.dispatch_reminders = lambda: {"claimed": 12, "sent": 11, "failed": 1}
 
     response = client.post(

@@ -86,6 +86,7 @@ def test_create_class_rejects_end_before_start(client):
             "title": "Kuliah Basis Data",
             "start_dttm": "2026-12-11T10:55:00+07:00",
             "end_dttm": "2026-12-11T09:15:00+07:00",
+            "class_loc": "HU 208",
             "creator": "Ari",
         },
     )
