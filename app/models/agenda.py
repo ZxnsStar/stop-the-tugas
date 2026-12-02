@@ -88,7 +88,9 @@ def create_agenda(
         ValueError: If ``agenda_typ`` is invalid or a datetime is naive.
     """
     if agenda_typ not in AGENDA_TYPES:
-        raise ValueError(f"agenda_typ must be one of {AGENDA_TYPES}, got {agenda_typ!r}")
+        raise ValueError(
+            f"agenda_typ must be one of {AGENDA_TYPES}, got {agenda_typ!r}"
+        )
     for name, value in (
         ("start_dttm", start_dttm),
         ("end_dttm", end_dttm),

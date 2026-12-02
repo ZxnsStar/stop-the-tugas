@@ -1,5 +1,5 @@
-import asyncio
 import ast
+import asyncio
 import importlib.util
 import json
 import sys
@@ -28,6 +28,11 @@ def calendar_frontend(monkeypatch):
     pyodide.__path__ = []
     ffi = ModuleType("pyodide.ffi")
     ffi.create_proxy = lambda callback: callback
+
+    class JsException(Exception):
+        pass
+
+    ffi.JsException = JsException
     http = ModuleType("pyodide.http")
 
     async def unused_fetch(*args, **kwargs):
@@ -215,5 +220,25 @@ def test_api_helpers_raise_on_failed_or_invalid_responses(calendar_frontend):
 
     calendar_frontend.pyfetch = invalid_fetch
 
-    with pytest.raises(RuntimeError, match="invalid data field"):
+    with pytest.raises(TypeError, match="invalid data field"):
         asyncio.run(calendar_frontend.api_courses())
+
+
+def test_creator_storage_failures_are_reported(calendar_frontend, monkeypatch):
+    browser_exception = calendar_frontend._browser_exception_types()[0]
+
+    def fail_read(_key):
+        raise browser_exception("storage denied")
+
+    def fail_write(_key, _value):
+        raise browser_exception("storage denied")
+
+    monkeypatch.setattr(calendar_frontend.window.localStorage, "getItem", fail_read)
+    with pytest.warns(RuntimeWarning, match="Could not read creator"):
+        assert calendar_frontend.baca_creator() == ""
+
+    monkeypatch.setattr(
+        calendar_frontend.window.localStorage, "setItem", fail_write, raising=False
+    )
+    with pytest.warns(RuntimeWarning, match="Could not save creator"):
+        calendar_frontend.simpan_creator("Creator")

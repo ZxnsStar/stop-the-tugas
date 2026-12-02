@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from io import BytesIO
-from typing import Any
+from typing import Any, Self
 
 from app import create_app
 from app.models import db
@@ -16,7 +16,7 @@ class FakeCursor:
         self.description = None
         self.rows: list[tuple[Any, ...]] = []
 
-    def __enter__(self) -> FakeCursor:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc: object) -> bool:

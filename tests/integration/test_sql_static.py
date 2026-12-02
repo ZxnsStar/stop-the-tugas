@@ -32,7 +32,9 @@ def _course_codes() -> list[str]:
 def _schedule_rows() -> list[tuple[str, str | None, str | None, str | None]]:
     block = SEED.split("FROM (VALUES", 1)[1].split(") AS v", 1)[0]
     value = r"(NULL|'[^']*')"
-    rows = re.findall(rf"\(\s*'([^']+)'\s*,\s*{value}\s*,\s*{value}\s*,\s*{value}\s*\)", block)
+    rows = re.findall(
+        rf"\(\s*'([^']+)'\s*,\s*{value}\s*,\s*{value}\s*,\s*{value}\s*\)", block
+    )
     return [
         (code, *(None if v == "NULL" else v.strip("'") for v in (start, end, room)))
         for code, start, end, room in rows
@@ -43,7 +45,9 @@ def test_sql_scripts_start_with_a_comment() -> None:
     scripts = [(path.name, path.read_text(encoding="utf-8")) for path in MIGRATIONS]
     scripts.append(("seed.sql", SEED))
     for name, sql in scripts:
-        assert _first_statement_line(sql).startswith("--"), f"{name} must start with a comment"
+        assert _first_statement_line(sql).startswith("--"), (
+            f"{name} must start with a comment"
+        )
 
 
 def test_sql_scripts_have_balanced_parentheses_and_end_with_semicolon() -> None:
@@ -78,10 +82,14 @@ def test_every_course_has_at_most_one_schedule_row_per_slot() -> None:
 
 def test_schedule_times_are_valid_wib_and_end_after_start() -> None:
     for code, start, end, _room in _schedule_rows():
-        assert (start is None) == (end is None), f"{code}: start/end must both be set or both NULL"
+        assert (start is None) == (end is None), (
+            f"{code}: start/end must both be set or both NULL"
+        )
         if start is None or end is None:
             continue
-        assert start.endswith("+07:00") and end.endswith("+07:00"), f"{code}: use WIB offset +07:00"
+        assert start.endswith("+07:00") and end.endswith("+07:00"), (
+            f"{code}: use WIB offset +07:00"
+        )
         start_dt, end_dt = datetime.fromisoformat(start), datetime.fromisoformat(end)
         assert start_dt.utcoffset() == timedelta(hours=7)
         assert end_dt > start_dt, f"{code}: end must be after start"

@@ -70,5 +70,6 @@ def delete_subscription_by_endpoint(conn: Connection, endpoint: str) -> bool:
         ``True`` if at least one row was deleted.
     """
     return (
-        execute(conn, "DELETE FROM push_subscription WHERE endpoint = %s", (endpoint,)) > 0
+        execute(conn, "DELETE FROM push_subscription WHERE endpoint = %s", (endpoint,))
+        > 0
     )

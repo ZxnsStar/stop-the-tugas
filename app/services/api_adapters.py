@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from contextlib import closing
+from contextlib import AbstractContextManager, closing
 from datetime import date, datetime
-from typing import Any, ContextManager
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from werkzeug.datastructures import FileStorage
@@ -58,7 +58,7 @@ class PostgresApiServices:
             )
         return self.object_storage
 
-    def _connection(self) -> ContextManager[db.Connection]:
+    def _connection(self) -> AbstractContextManager[db.Connection]:
         return closing(db.get_connection(self.database_url))
 
     def list_courses(self) -> list[dict[str, Any]]:

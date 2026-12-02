@@ -128,8 +128,10 @@ def test_course_code_must_be_unique(conn: Any) -> None:
         # agenda_typ outside TUGAS / KULIAH
         "INSERT INTO agenda (title, agenda_typ, creator) VALUES ('x', 'UJIAN', 'a')",
         # end before start
-        "INSERT INTO agenda (title, agenda_typ, start_dttm, end_dttm, creator) "
-        "VALUES ('x', 'KULIAH', '2026-12-07 10:00+07', '2026-12-07 09:00+07', 'a')",
+        (
+            "INSERT INTO agenda (title, agenda_typ, start_dttm, end_dttm, creator) "
+            "VALUES ('x', 'KULIAH', '2026-12-07 10:00+07', '2026-12-07 09:00+07', 'a')"
+        ),
     ],
 )
 def test_agenda_check_constraints(conn: Any, sql: str) -> None:
