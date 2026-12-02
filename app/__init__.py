@@ -3,11 +3,12 @@
 import os
 from typing import Any
 from zoneinfo import ZoneInfo
+from datetime import date, datetime, timedelta, timezone
 
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-WIB = ZoneInfo("Asia/Jakarta")
+WIB = timezone(timedelta(hours=7))
 MAX_PDF_SIZE_BYTES = 10485760  # 10 MB
 
 

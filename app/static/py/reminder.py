@@ -3,9 +3,8 @@
 import asyncio
 import html
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
 
 DAYS_ID = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
 MONTHS_ID = [
@@ -25,7 +24,7 @@ MONTHS_ID = [
 STORAGE_KEY = "stop_the_tugas_notif_active_v1"
 SW_CANDIDATES = ("/sw.js", "/static/js/sw.js")
 API_BASE = "/api/v1"
-WIB = ZoneInfo("Asia/Jakarta")
+WIB = timezone(timedelta(hours=7))
 
 state: dict[str, Any] = {
     "notif_on": False,
@@ -614,7 +613,7 @@ async def init_page() -> None:
     create_proxy, _, document, window = _runtime_modules()
     today_el = document.getElementById("today")
     if today_el:
-        today_el.textContent = f"{format_today_id(today_wib())} · waktu WIB"
+        today_el.textContent = f"{format_today_id(today_wib())}"
     try:
         state["notif_on"] = window.localStorage.getItem(STORAGE_KEY) == "true"
     except _browser_exception_types() as exc:
